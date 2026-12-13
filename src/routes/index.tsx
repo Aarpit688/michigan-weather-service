@@ -7,7 +7,7 @@ import {
   Thermometer, Sunrise, Eye, Gauge, Megaphone, ListOrdered,
   Sun, Activity, UserCircle2, FileText, LogIn, Sunset, Cloud,
   Bell, BellOff, ShieldAlert, Smartphone, Settings2, Mountain,
-  BookOpen, FlaskConical,
+  BookOpen, FlaskConical, Sparkles,
 } from "lucide-react";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { MICHIGAN_CITIES, type MichiganCity } from "@/lib/michigan-cities";
@@ -395,6 +395,7 @@ function HomePage() {
       <aside className="weather-rail" aria-label="Weather navigation">
         <span className="text-xs font-mono text-accent">MIWeather / LIVE</span>
         <Link to="/" aria-current="page"><Sun /> Overview</Link>
+        <Link to="/ai"><Sparkles /> MIWeather Assistant</Link>
         <Link to="/alerts-map"><AlertTriangle /> Active alerts</Link>
         <Link to="/forecasts"><FileText /> Forecasts</Link>
         <Link to="/satellite"><Eye /> Satellite</Link>

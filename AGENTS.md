@@ -6,3 +6,6 @@
 - Public information pages share a lightweight shell and per-page metadata; weather briefing reuses existing forecast data and browser speech without additional services.
 - The homepage's personalized outlook is a named grid region separate from current conditions, with exactly one element assigned to that region so duplicate sections cannot overlap and block its controls.
 - Normalize changelog single or multiple release tags in src/lib/changelog-status.ts, preserving scheduled rollout tags alongside additional tags so existing release history remains compatible.
+- Share MIWeather Assistant chat behavior between /ai and the floating widget in AssistantConversation; keep legacy Hailey function exports compatible for onboarding and staff callers.
+- Use the existing Gemini project secret only in server handlers; offer provider-listed text models and preserve conversational context without inventing live weather data.
+- Show the versioned Assistant announcement before onboarding, so two introductory overlays never compete for interaction.

@@ -84,7 +84,7 @@ const INITIAL_SERVICES: ServiceHealth[] = [
   },
   {
     id: "hailey-ai",
-    name: "Hailey Weather AI",
+    name: "MIWeather Assistant",
     category: "ai",
     status: "checking",
     latencyMs: null,

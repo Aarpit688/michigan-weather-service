@@ -17,7 +17,7 @@ import { THEME_BOOT_SCRIPT, getTheme, getMode } from "../lib/theme";
 import { StatusBanner } from "../components/StatusBanner";
 import { HaileyChat } from "../components/HaileyChat";
 import { ChristmasBanner } from "../components/ChristmasBanner";
-import { HaileyOnboarding } from "@/components/HaileyOnboarding";
+import { AssistantAnnouncement } from "@/components/AssistantAnnouncement";
 
 
 
@@ -148,7 +148,7 @@ function RootComponent() {
       <StatusBanner />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <HaileyChat />
-      <HaileyOnboarding />
+      <AssistantAnnouncement />
       <Outlet />
     </QueryClientProvider>
   );

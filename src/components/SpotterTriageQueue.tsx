@@ -61,9 +61,9 @@ export function SpotterTriageQueue({ onApplyAlert }: Props) {
         },
       });
       setTriageResults((prev) => ({ ...prev, [report.id]: res as TriageResult }));
-      toast.success("Hailey completed report triage");
+      toast.success("MIWeather Assistant completed report triage");
     } catch {
-      toast.error("Hailey could not evaluate report");
+      toast.error("MIWeather Assistant could not evaluate report");
     } finally {
       setEvaluatingId(null);
     }
@@ -78,7 +78,7 @@ export function SpotterTriageQueue({ onApplyAlert }: Props) {
       );
       toast.success("Loaded alert into Command Console!");
     } else {
-      toast.success("Hailey's action applied.");
+      toast.success("MIWeather Assistant’s action applied.");
     }
     await deleteReport(report.id, true);
   };
@@ -147,7 +147,7 @@ export function SpotterTriageQueue({ onApplyAlert }: Props) {
                       className="h-7 text-xs gap-1 border-violet-500/40 bg-violet-500/10 text-violet-400 hover:bg-violet-500/20"
                     >
                       {isEvaluating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-                      Ask Hailey
+                      Ask MIWeather Assistant
                     </Button>
                   </div>
                 </div>
@@ -171,7 +171,7 @@ export function SpotterTriageQueue({ onApplyAlert }: Props) {
                   <div className="rounded-lg border border-violet-500/30 bg-violet-950/20 p-3 space-y-2 animate-in fade-in duration-200">
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-300">
-                        <Sparkles className="h-3.5 w-3.5" /> Hailey Recommendation
+                        <Sparkles className="h-3.5 w-3.5" /> MIWeather Assistant Recommendation
                       </span>
                       <Badge
                         variant="outline"
@@ -211,7 +211,7 @@ export function SpotterTriageQueue({ onApplyAlert }: Props) {
           })}
         </div>
       )}
-      <p className="text-[10px] text-muted-foreground">Reports are deleted automatically after 24 hours, or right after Hailey's action is applied.</p>
+      <p className="text-[10px] text-muted-foreground">Reports are deleted automatically after 24 hours, or right after MIWeather Assistant’s action is applied.</p>
       <div className="border-t border-border pt-3">
         <SpotterApplicationsReview />
       </div>

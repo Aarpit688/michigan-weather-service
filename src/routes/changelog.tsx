@@ -92,6 +92,21 @@ type Entry = {
 
 const ENTRIES: Entry[] = [
   {
+    version: "5.2.0",
+    date: "Dec 13, 2026",
+    status: ["feature", "ai", "navigation", "personalization"],
+    title: "Meet MIWeather Assistant",
+    description: "A new name, a dedicated AI home, and more ways to make Michigan weather make sense.",
+    bullets: [
+      "Hailey is now MIWeather Assistant across chat, onboarding, support, and staff recommendations.",
+      "Added /ai and desktop/mobile navigation links, powered by our existing Gemini API connection with a provider-returned model picker.",
+      "Added conversational follow-ups, quick-start weather prompts, optional location context, and Quick Answer, Explain It, and Action Checklist styles.",
+      "Updated the floating chat widget with model selection and a shortcut to the full AI page; copy answers or clear the current conversation.",
+      "A first-visit announcement introduces MIWeather Assistant after this update, without interrupting existing onboarding.",
+      "Added clear AI limitations and direct links to live alerts and forecasts. AI explanations are not official weather warnings or flight briefings.",
+    ],
+  },
+  {
     version: "5.1.0",
     date: "Dec 12, 2026",
     status: ["major", "feature"],

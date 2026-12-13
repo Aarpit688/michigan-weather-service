@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { Menu, Sun, AlertTriangle, FileText, Eye, Radio, Smartphone, Settings2, Camera, ScrollText, Waves, CloudSnow, Mountain } from "lucide-react";
+import { Menu, Sun, AlertTriangle, FileText, Eye, Radio, Smartphone, Settings2, Camera, ScrollText, Waves, CloudSnow, Mountain, Sparkles } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const LINKS = [
   { to: "/", label: "Overview", Icon: Sun },
+  { to: "/ai", label: "MIWeather Assistant", Icon: Sparkles },
   { to: "/alerts-map", label: "Active alerts", Icon: AlertTriangle },
   { to: "/forecasts", label: "Forecasts", Icon: FileText },
   { to: "/satellite", label: "Satellite", Icon: Eye },

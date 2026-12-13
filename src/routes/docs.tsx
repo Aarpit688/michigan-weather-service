@@ -62,16 +62,16 @@ const ARTICLES: DocArticle[] = [
   {
     id: "welcome-hailey",
     category: "getting-started",
-    title: "Welcome to MIWeather & Personalizing with Hailey",
+    title: "Welcome to MIWeather & Personalizing with MIWeather Assistant",
     blurb: "How MIWeather tailors your forecast grid and role insights using our AI assistant.",
     tags: ["hailey", "onboarding", "roles", "personalization"],
     readTime: "2 min",
     appRoute: "/settings",
     routeLabel: "Tune in Settings",
     content: [
-      "When you first visit MIWeather, Hailey greets you to help set up your primary Michigan county and user persona.",
+      "When you first visit MIWeather, MIWeather Assistant greets you to help set up your primary Michigan county and user persona.",
       "You can select multiple roles such as Agriculture, Commuter, Marine & Boating, Outdoor Runner, Parent, or Spotter. Each role activates dedicated live widgets on your homepage.",
-      "If you ever want to re-run your setup or change roles, head to Settings and click 'Retune with Hailey' or toggle your roles directly in the Role Selector bar on the homepage.",
+      "If you ever want to re-run your setup or change roles, head to Settings and click 'Retune with MIWeather Assistant' or toggle your roles directly in the Role Selector bar on the homepage.",
     ],
   },
   {
@@ -390,7 +390,7 @@ export default function DocsPage() {
               Can&apos;t find what you&apos;re looking for?
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Ask Hailey, our onboard AI meteorology and site assistant. Click the Hailey icon in the bottom corner anytime.
+              Ask MIWeather Assistant, our onboard weather and site guide. Open the assistant in the bottom corner or visit the AI page.
             </p>
           </div>
         </div>

@@ -14,6 +14,7 @@ import { Route as AdminAnalyticsRouteImport } from './routes/admin-analytics'
 import { Route as AdminAuditRouteImport } from './routes/admin-audit'
 import { Route as AdminSchedulerRouteImport } from './routes/admin-scheduler'
 import { Route as AdminSubscribersRouteImport } from './routes/admin-subscribers'
+import { Route as AiRouteImport } from './routes/ai'
 import { Route as AlertsMapRouteImport } from './routes/alerts-map'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AviationRouteImport } from './routes/aviation'
@@ -78,6 +79,11 @@ const AdminSchedulerRoute = AdminSchedulerRouteImport.update({
 const AdminSubscribersRoute = AdminSubscribersRouteImport.update({
   id: '/admin-subscribers',
   path: '/admin-subscribers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AiRoute = AiRouteImport.update({
+  id: '/ai',
+  path: '/ai',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AlertsMapRoute = AlertsMapRouteImport.update({
@@ -291,6 +297,7 @@ export interface FileRoutesByFullPath {
   '/admin-audit': typeof AdminAuditRoute
   '/admin-scheduler': typeof AdminSchedulerRoute
   '/admin-subscribers': typeof AdminSubscribersRoute
+  '/ai': typeof AiRoute
   '/alerts-map': typeof AlertsMapRoute
   '/auth': typeof AuthRoute
   '/aviation': typeof AviationRoute
@@ -338,6 +345,7 @@ export interface FileRoutesByTo {
   '/admin-audit': typeof AdminAuditRoute
   '/admin-scheduler': typeof AdminSchedulerRoute
   '/admin-subscribers': typeof AdminSubscribersRoute
+  '/ai': typeof AiRoute
   '/alerts-map': typeof AlertsMapRoute
   '/auth': typeof AuthRoute
   '/aviation': typeof AviationRoute
@@ -386,6 +394,7 @@ export interface FileRoutesById {
   '/admin-audit': typeof AdminAuditRoute
   '/admin-scheduler': typeof AdminSchedulerRoute
   '/admin-subscribers': typeof AdminSubscribersRoute
+  '/ai': typeof AiRoute
   '/alerts-map': typeof AlertsMapRoute
   '/auth': typeof AuthRoute
   '/aviation': typeof AviationRoute
@@ -435,6 +444,7 @@ export interface FileRouteTypes {
     | '/admin-audit'
     | '/admin-scheduler'
     | '/admin-subscribers'
+    | '/ai'
     | '/alerts-map'
     | '/auth'
     | '/aviation'
@@ -482,6 +492,7 @@ export interface FileRouteTypes {
     | '/admin-audit'
     | '/admin-scheduler'
     | '/admin-subscribers'
+    | '/ai'
     | '/alerts-map'
     | '/auth'
     | '/aviation'
@@ -529,6 +540,7 @@ export interface FileRouteTypes {
     | '/admin-audit'
     | '/admin-scheduler'
     | '/admin-subscribers'
+    | '/ai'
     | '/alerts-map'
     | '/auth'
     | '/aviation'
@@ -577,6 +589,7 @@ export interface RootRouteChildren {
   AdminAuditRoute: typeof AdminAuditRoute
   AdminSchedulerRoute: typeof AdminSchedulerRoute
   AdminSubscribersRoute: typeof AdminSubscribersRoute
+  AiRoute: typeof AiRoute
   AlertsMapRoute: typeof AlertsMapRoute
   AuthRoute: typeof AuthRoute
   AviationRoute: typeof AviationRoute
@@ -653,6 +666,13 @@ declare module '@tanstack/react-router' {
       path: '/admin-subscribers'
       fullPath: '/admin-subscribers'
       preLoaderRoute: typeof AdminSubscribersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai': {
+      id: '/ai'
+      path: '/ai'
+      fullPath: '/ai'
+      preLoaderRoute: typeof AiRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/alerts-map': {
@@ -955,6 +975,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminAuditRoute: AdminAuditRoute,
   AdminSchedulerRoute: AdminSchedulerRoute,
   AdminSubscribersRoute: AdminSubscribersRoute,
+  AiRoute: AiRoute,
   AlertsMapRoute: AlertsMapRoute,
   AuthRoute: AuthRoute,
   AviationRoute: AviationRoute,

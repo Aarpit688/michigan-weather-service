@@ -11,6 +11,20 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { z } from "zod";
+
+const applicationSchema = z.object({
+  id: z.string(),
+  created_at: z.string(),
+  email: z.string(),
+  program_tier: z.enum(["public", "closed", "alpha"]),
+  account_age_days: z.number(),
+  device_info: z.string(),
+  motivation: z.string(),
+  cbt_score: z.number(),
+  status: z.enum(["pending", "approved", "rejected"]),
+  assigned_passcode: z.string().nullish().transform((value) => value ?? undefined),
+});
 
 interface BetaApplication {
   id: string;
@@ -38,7 +52,7 @@ export function BetaApplicationsReview() {
         .order("created_at", { ascending: false });
 
       if (data && data.length > 0) {
-        setApplications(data as BetaApplication[]);
+        setApplications(z.array(applicationSchema).parse(data));
       } else {
         // Fallback sample record for previewing in the console
         setApplications([

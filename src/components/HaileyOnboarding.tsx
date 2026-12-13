@@ -98,8 +98,8 @@ export function HaileyOnboarding() {
               <div>
                 <h2 className="text-xl md:text-2xl font-bold tracking-tight text-foreground">
                   {isExistingUser
-                    ? "Hey! I'm Hailey, your AI Onboarding assistant."
-                    : "Hello! I'm Hailey, your AI Onboarding Assistant."}
+                    ? "Hey! I'm MIWeather Assistant, your AI onboarding guide."
+                    : "Hello! I'm MIWeather Assistant, your AI onboarding guide."}
                 </h2>
                 <p className="text-sm font-medium text-accent">
                   {isExistingUser
@@ -181,7 +181,7 @@ export function HaileyOnboarding() {
                 onClick={requestHaileyTip}
                 className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg shadow-none hover:bg-primary transition-colors"
               >
-                Tuning with Hailey <Sparkles className="h-4 w-4" />
+                Tune with MIWeather Assistant <Sparkles className="h-4 w-4" />
               </Button>
             </div>
           </div>
@@ -195,7 +195,7 @@ export function HaileyOnboarding() {
                 <Sparkles className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-foreground">Hailey's Personalized Briefing</h3>
+                <h3 className="text-base font-bold text-foreground">MIWeather Assistant’s Personalized Briefing</h3>
                 <p className="text-xs text-muted-foreground">Tuned for {selectedRoles.length} selected role{selectedRoles.length === 1 ? "" : "s"}</p>
               </div>
             </div>
@@ -203,7 +203,7 @@ export function HaileyOnboarding() {
             <div className="rounded-lg border border-primary/20 bg-muted/40 p-4 min-h-[90px] flex items-center justify-center">
               {loadingAi ? (
                 <div className="flex items-center gap-2 text-xs text-accent">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Hailey is tuning your dashboard...
+                  <Loader2 className="h-4 w-4 animate-spin" /> MIWeather Assistant is tuning your dashboard...
                 </div>
               ) : (
                 <p className="text-xs md:text-sm text-foreground/90 leading-relaxed italic">
