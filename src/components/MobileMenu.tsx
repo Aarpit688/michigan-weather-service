@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { Menu, Sun, AlertTriangle, FileText, Eye, Radio, Smartphone, Settings2, Camera, ScrollText, Waves, CloudSnow, Mountain, Sparkles } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
@@ -19,8 +20,9 @@ const LINKS = [
 ] as const;
 
 export function MobileMenu() {
+  const [open, setOpen] = useState(false);
   return (
-    <Sheet>
+    <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger className="mobile-menu-btn inline-flex items-center justify-center min-h-11 min-w-11 text-muted-foreground hover:text-accent" aria-label="Open menu">
         <Menu className="h-5 w-5" />
       </SheetTrigger>
@@ -28,7 +30,7 @@ export function MobileMenu() {
         <SheetHeader><SheetTitle>Menu</SheetTitle></SheetHeader>
         <nav className="mt-4 flex flex-col gap-1">
           {LINKS.map(({ to, label, Icon }) => (
-            <Link key={to} to={to} className="flex items-center gap-3 rounded-md px-3 min-h-12 text-sm hover:bg-secondary">
+            <Link key={to} to={to} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-md px-3 min-h-12 text-sm hover:bg-secondary">
               <Icon className="h-4 w-4 shrink-0 text-accent" /> {label}
             </Link>
           ))}
