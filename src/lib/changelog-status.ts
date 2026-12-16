@@ -10,7 +10,7 @@ export type StatusId =
   | "spotter" | "great-lakes" | "winter-sports" | "notifications"
   | "privacy" | "authentication" | "reliability" | "data-quality"
   | "integration" | "compatibility" | "maintenance" | "refactor"
-  | "documentation" | "dependency-update" | "rollback" | "restored";
+  | "documentation" | "dependency-update" | "rollback" | "restored" | "mwa-new-app";
 
 export function effectiveStatuses(
   entry: { version: string; status: StatusId | StatusId[] },
