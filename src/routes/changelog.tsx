@@ -93,6 +93,16 @@ type Entry = {
 
 const ENTRIES: Entry[] = [
   {
+    version: "5.2.1",
+    date: "Dec 16, 2026",
+    status: ["dependency-update"],
+    title: "Dependency Updates for Node.js and React/TanStack",
+    description: "Say hello to NAAI, our ACCURATE school snow day predictor",
+    bullets: [
+      "Node.js and React/TanStack updated to latest version.",
+    ],
+  },
+  {
     version: "Michigan Weather Authority: NEW APP!",
     date: "Dec 16, 2026",
     status: ["mwa-new-app"],
