@@ -77,6 +77,7 @@ const STATUSES: Status[] = [
   { id: "dependency-update", label: "Dependency Update", desc: "Updates libraries or supporting tools", cls: "bg-muted text-muted-foreground border border-border" },
   { id: "rollback", label: "Rollback", desc: "Reverts a previous change to recover expected behavior", cls: "bg-warning/20 text-warning border border-warning/40" },
   { id: "restored", label: "Restored", desc: "Brings back a previously removed or unavailable feature", cls: "bg-accent/20 text-accent border border-accent/40" },
+  { id: "mwa-new-app", label: "Michigan Weather Authority New App", desc: "A new Michigan Weather Authority app, sometimes not relating to MIWeather", cls: "bg-warning/20 text-warning border border-warning/40" },
 ];
 
 const STATUS_MAP = Object.fromEntries(STATUSES.map((s) => [s.id, s])) as Record<StatusId, Status>;
@@ -91,6 +92,16 @@ type Entry = {
 };
 
 const ENTRIES: Entry[] = [
+  {
+    version: "Michigan Weather Authority: NEW APP!",
+    date: "Dec 16, 2026",
+    status: ["mwa-new-app"],
+    title: "Say hello to NAAI, our new app",
+    description: "Say hello to NAAI, our ACCURATE school snow day predictor",
+    bullets: [
+      "Welcome to NAAI, our brand new, accurate snow day predictor that uses atmospheric data to calculate snow day chance. To learn more, go to our NAAI Github Repository to download the file and begin using.",
+    ],
+  },
   {
     version: "5.2.0",
     date: "Dec 13, 2026",
