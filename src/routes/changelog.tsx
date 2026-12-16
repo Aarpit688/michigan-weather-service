@@ -97,7 +97,7 @@ const ENTRIES: Entry[] = [
     date: "Dec 16, 2026",
     status: ["dependency-update"],
     title: "Dependency Updates for Node.js and React/TanStack",
-    description: "Say hello to NAAI, our ACCURATE school snow day predictor",
+    description: "Dependency updates",
     bullets: [
       "Node.js and React/TanStack updated to latest version.",
     ],
