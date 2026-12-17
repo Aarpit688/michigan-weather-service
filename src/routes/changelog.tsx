@@ -92,7 +92,20 @@ type Entry = {
 };
 
 const ENTRIES: Entry[] = [
-    {
+  {
+    version: "5.3.1",
+    date: "Dec 17, 2026",
+    status: ["reliability", "integration", "maintenance"],
+    title: "Dedicated Off-Site System Status on Hyperping",
+    description: "System status monitoring has transitioned offsite to Hyperping for resilient, independent telemetry.",
+    bullets: [
+      "Migrated live system status and service telemetry to an independent off-site monitor at https://miweather.hyperping.app/.",
+      "Redesigned the onsite /status route into a dedicated gateway detailing the move and directing users to Hyperping.",
+      "Updated global footer links to target the official Hyperping status portal.",
+      "Ensures uptime reporting and incident notifications remain accessible even during infrastructure downtime.",
+    ],
+  },
+  {
     version: "5.3.0",
     date: "Dec 17, 2026",
     status: ["feature", "great-lakes", "enhancement"],
