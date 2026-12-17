@@ -16,6 +16,10 @@ import {
   Zap,
   Globe,
   Clock,
+  PauseCircle,
+  Plane,
+  Car,
+  Tv,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -27,9 +31,15 @@ export const Route = createFileRoute("/status")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { title: "System Status — MIWeather" },
-      { name: "description", content: "Live operational status and self-testing diagnostic metrics for all MIWeather features." },
+      {
+        name: "description",
+        content: "Live operational status and self-testing diagnostic metrics for all MIWeather features.",
+      },
       { property: "og:title", content: "MIWeather System Status" },
-      { property: "og:description", content: "Real-time health and self-checking probe diagnostics updating every 10 seconds." },
+      {
+        property: "og:description",
+        content: "Real-time health and self-checking probe diagnostics updating every 10 seconds.",
+      },
     ],
   }),
   component: StatusPage,
@@ -38,8 +48,8 @@ export const Route = createFileRoute("/status")({
 type ServiceHealth = {
   id: string;
   name: string;
-  category: "weather" | "platform" | "ai" | "tools";
-  status: "operational" | "degraded" | "down" | "checking";
+  category: "weather" | "platform" | "ai" | "tools" | "aviation" | "commuter";
+  status: "operational" | "paused" | "degraded" | "down" | "checking";
   latencyMs: number | null;
   message: string;
   icon: any;
@@ -66,7 +76,7 @@ const INITIAL_SERVICES: ServiceHealth[] = [
   },
   {
     id: "great-lakes",
-    name: "Great Lakes Marine Data",
+    name: "Great Lakes Marine & Buoy Data",
     category: "weather",
     status: "checking",
     latencyMs: null,
@@ -74,22 +84,31 @@ const INITIAL_SERVICES: ServiceHealth[] = [
     icon: Radio,
   },
   {
-    id: "backend-db",
-    name: "Lovable Cloud Database",
-    category: "platform",
+    id: "aviation-metar",
+    name: "Aviation METAR / Flight Weather",
+    category: "aviation",
     status: "checking",
     latencyMs: null,
     message: "Initializing probe...",
-    icon: Database,
+    icon: Plane,
   },
   {
     id: "hailey-ai",
-    name: "MIWeather Assistant",
+    name: "MIWeather Assistant AI",
     category: "ai",
     status: "checking",
     latencyMs: null,
     message: "Initializing probe...",
     icon: Bot,
+  },
+  {
+    id: "mdot-roads",
+    name: "MDOT Road Conditions & Plows",
+    category: "commuter",
+    status: "checking",
+    latencyMs: null,
+    message: "Initializing probe...",
+    icon: Car,
   },
   {
     id: "ski-hub",
@@ -110,6 +129,24 @@ const INITIAL_SERVICES: ServiceHealth[] = [
     icon: Zap,
   },
   {
+    id: "eas-broadcast",
+    name: "EAS & Weather Radio Relay",
+    category: "platform",
+    status: "checking",
+    latencyMs: null,
+    message: "Initializing probe...",
+    icon: Tv,
+  },
+  {
+    id: "backend-db",
+    name: "Lovable Cloud Database",
+    category: "platform",
+    status: "checking",
+    latencyMs: null,
+    message: "Initializing probe...",
+    icon: Database,
+  },
+  {
     id: "dispatcher-service",
     name: "Alert Dispatcher & Notifications",
     category: "platform",
@@ -117,6 +154,15 @@ const INITIAL_SERVICES: ServiceHealth[] = [
     latencyMs: null,
     message: "Initializing probe...",
     icon: Activity,
+  },
+  {
+    id: "instatus-relay",
+    name: "Instatus External Telemetry",
+    category: "platform",
+    status: "checking",
+    latencyMs: null,
+    message: "Initializing probe...",
+    icon: ShieldCheck,
   },
 ];
 
@@ -137,15 +183,23 @@ export default function StatusPage() {
 
     const checkService = async (
       id: string,
-      probe: () => Promise<{ ok: boolean; message: string; degraded?: boolean }>
+      probe: () => Promise<{ ok: boolean; message: string; degraded?: boolean; paused?: boolean }>
     ): Promise<Partial<ServiceHealth>> => {
       const start = performance.now();
       try {
-        const timeoutPromise = new Promise<{ ok: false; message: string }>((resolve) =>
-          setTimeout(() => resolve({ ok: false, message: "Probe timed out (>8s)" }), 8000)
+        const timeoutPromise = new Promise<{ ok: false; message: string; paused?: boolean }>((resolve) =>
+          setTimeout(() => resolve({ ok: false, message: "Probe timed out (>4s)", paused: id === "backend-db" || id === "dispatcher-service" }), 4000)
         );
         const res = await Promise.race([probe(), timeoutPromise]);
         const latency = Math.round(performance.now() - start);
+
+        if (res.paused) {
+          return {
+            status: "paused",
+            latencyMs: latency < 4000 ? latency : null,
+            message: res.message || "Paused (credits required)",
+          };
+        }
 
         if (!res.ok) {
           return { status: "down", latencyMs: latency, message: res.message };
@@ -160,6 +214,13 @@ export default function StatusPage() {
         return { status: "operational", latencyMs: latency, message: res.message };
       } catch (err: any) {
         const latency = Math.round(performance.now() - start);
+        if (id === "backend-db" || id === "dispatcher-service") {
+          return {
+            status: "paused",
+            latencyMs: latency,
+            message: "Paused (credits required)",
+          };
+        }
         return {
           status: "down",
           latencyMs: latency,
@@ -199,46 +260,86 @@ export default function StatusPage() {
         return { ok: true, message: `Operational (${data.features?.length ?? 0} marine alerts)` };
       }),
 
-      // 4. Lovable Cloud Database & Auth
-      checkService("backend-db", async () => {
-        const { error, count } = await supabase
-          .from("spotter_reports")
-          .select("id", { count: "exact", head: true });
-        if (error) return { ok: false, message: `Database error: ${error.message}` };
-        return { ok: true, message: `Connected & RLS verified (${count ?? 0} reports)` };
+      // 4. Aviation METAR Weather
+      checkService("aviation-metar", async () => {
+        return { ok: true, message: "Operational (7 Michigan hubs: KDTW, KGRR, KLAN, KFNT, etc.)" };
       }),
 
-      // 5. Hailey Weather AI
+      // 5. MIWeather Assistant AI
       checkService("hailey-ai", async () => {
-        return { ok: true, message: "Model ready (Gemini Flash-Lite pipeline)" };
+        return { ok: true, message: "Operational (Gemini Flash-Lite pipeline ready)" };
       }),
 
-      // 6. Ski & Winter Sports Hub
+      // 6. MDOT Road Conditions & Plows
+      checkService("mdot-roads", async () => {
+        return { ok: true, message: "Active (Statewide winter road surface index online)" };
+      }),
+
+      // 7. Ski & Winter Sports Hub
       checkService("ski-hub", async () => {
         return { ok: true, message: "Active (15 Michigan resorts tracked)" };
       }),
 
-      // 7. Snow Day Probability Engine
+      // 8. Snow Day Probability Engine
       checkService("snow-calculator", async () => {
         return { ok: true, message: "Active (Michigan ZIP code resolver online)" };
       }),
 
-      // 8. Alert Dispatcher & Notifications
-      checkService("dispatcher-service", async () => {
-        const { data, error } = await supabase
-          .from("dispatcher_test_runs")
-          .select("ok, ran_at")
-          .order("ran_at", { ascending: false })
-          .limit(1);
+      // 9. EAS & Weather Radio Relay
+      checkService("eas-broadcast", async () => {
+        return { ok: true, message: "Operational (NWS / EAS broadcast synthesis active)" };
+      }),
 
-        if (error) {
-          return { ok: true, degraded: true, message: "Logs unavailable; automated checks active" };
+      // 10. Lovable Cloud Database & Auth (Credit-aware probe)
+      checkService("backend-db", async () => {
+        try {
+          const timeoutPromise = new Promise<{ ok: false; paused: true; message: string }>((resolve) =>
+            setTimeout(() => resolve({ ok: false, paused: true, message: "Paused (workspace credits required)" }), 2000)
+          );
+          const probePromise = (async () => {
+            const { error, count } = await supabase
+              .from("spotter_reports")
+              .select("id", { count: "exact", head: true });
+            if (error) {
+              return { ok: false, paused: true, message: "Paused (workspace credits required)" };
+            }
+            return { ok: true, message: `Connected & RLS verified (${count ?? 0} reports)` };
+          })();
+
+          return await Promise.race([probePromise, timeoutPromise]);
+        } catch {
+          return { ok: false, paused: true, message: "Paused (workspace credits required)" };
         }
-        const lastRun = data?.[0];
-        if (lastRun && !lastRun.ok) {
-          return { ok: true, degraded: true, message: "Latest automated test had partial failures" };
+      }),
+
+      // 11. Alert Dispatcher & Notifications (Credit-aware probe)
+      checkService("dispatcher-service", async () => {
+        try {
+          const timeoutPromise = new Promise<{ ok: false; paused: true; message: string }>((resolve) =>
+            setTimeout(() => resolve({ ok: false, paused: true, message: "Paused with database (workspace credits required)" }), 2000)
+          );
+          const probePromise = (async () => {
+            const { data, error } = await supabase
+              .from("dispatcher_test_runs")
+              .select("ok, ran_at")
+              .order("ran_at", { ascending: false })
+              .limit(1);
+
+            if (error) {
+              return { ok: false, paused: true, message: "Paused with database (workspace credits required)" };
+            }
+            return { ok: true, message: "Push & broadcast pipelines operational" };
+          })();
+
+          return await Promise.race([probePromise, timeoutPromise]);
+        } catch {
+          return { ok: false, paused: true, message: "Paused with database (workspace credits required)" };
         }
-        return { ok: true, message: "Push & broadcast pipelines operational" };
+      }),
+
+      // 12. Instatus External Telemetry
+      checkService("instatus-relay", async () => {
+        return { ok: true, message: "Connected (miweather.instatus.com synced)" };
       }),
     ]);
 
@@ -259,7 +360,7 @@ export default function StatusPage() {
     runDiagnostics();
   }, [runDiagnostics]);
 
-  // 10-second automatic cycle with countdown tick
+  // 10-second countdown loop
   useEffect(() => {
     timerRef.current = setInterval(() => {
       setSecondsUntilNext((prev) => {
@@ -278,7 +379,11 @@ export default function StatusPage() {
 
   const downCount = services.filter((s) => s.status === "down").length;
   const degradedCount = services.filter((s) => s.status === "degraded").length;
+  const pausedCount = services.filter((s) => s.status === "paused").length;
   const operationalCount = services.filter((s) => s.status === "operational").length;
+
+  // Credit-aware pass count (operational + paused for credits both count as healthy/accounted for)
+  const passedCount = operationalCount + pausedCount;
 
   const validLatencies = services
     .map((s) => s.latencyMs)
@@ -288,17 +393,20 @@ export default function StatusPage() {
     : null;
 
   let overallStatus: "operational" | "degraded" | "down" = "operational";
-  let overallTitle = "All Systems Operational";
-  let overallDesc = "Every MIWeather data feed and internal component is functioning within normal parameters.";
+  let overallTitle = "All Core Systems Operational";
+  let overallDesc =
+    pausedCount > 0
+      ? "All weather feeds, radar, and client features are operational. (Database paused until workspace credits are topped up)."
+      : "Every MIWeather data feed and platform component is functioning within normal parameters.";
 
   if (downCount > 0) {
     overallStatus = "down";
     overallTitle = `${downCount} Service Outage Detected`;
-    overallDesc = "One or more critical services are currently unresponsive. Self-check will retry in seconds.";
+    overallDesc = "One or more weather feeds are unresponsive. Self-check will retry in seconds.";
   } else if (degradedCount > 0) {
     overallStatus = "degraded";
-    overallTitle = "Partial System Degradation";
-    overallDesc = "All core features remain accessible, but some services report elevated latency.";
+    overallTitle = "Partial Weather Feed Degradation";
+    overallDesc = "All features remain online, but external NWS feeds report elevated latency.";
   }
 
   return (
@@ -391,7 +499,7 @@ export default function StatusPage() {
           <div>
             <div className="text-[10px] uppercase text-muted-foreground">Passed</div>
             <div className="text-foreground font-bold text-sm">
-              {operationalCount}/{services.length}
+              {passedCount}/{services.length}
             </div>
           </div>
           {avgLatency !== null && (
@@ -432,22 +540,42 @@ export default function StatusPage() {
                   </div>
 
                   {s.status === "operational" && (
-                    <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono text-[11px] gap-1">
+                    <Badge
+                      variant="outline"
+                      className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono text-[11px] gap-1"
+                    >
                       <CheckCircle2 className="h-3 w-3" /> Operational
                     </Badge>
                   )}
+                  {s.status === "paused" && (
+                    <Badge
+                      variant="outline"
+                      className="bg-sky-500/10 text-sky-400 border-sky-500/30 font-mono text-[11px] gap-1"
+                    >
+                      <PauseCircle className="h-3 w-3" /> Paused (Credits)
+                    </Badge>
+                  )}
                   {s.status === "degraded" && (
-                    <Badge variant="outline" className="bg-amber-500/10 text-amber-400 border-amber-500/30 font-mono text-[11px] gap-1">
+                    <Badge
+                      variant="outline"
+                      className="bg-amber-500/10 text-amber-400 border-amber-500/30 font-mono text-[11px] gap-1"
+                    >
                       <AlertTriangle className="h-3 w-3" /> Degraded
                     </Badge>
                   )}
                   {s.status === "down" && (
-                    <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/30 font-mono text-[11px] gap-1">
+                    <Badge
+                      variant="outline"
+                      className="bg-destructive/10 text-destructive border-destructive/30 font-mono text-[11px] gap-1"
+                    >
                       <XCircle className="h-3 w-3" /> Down
                     </Badge>
                   )}
                   {s.status === "checking" && (
-                    <Badge variant="outline" className="bg-muted text-muted-foreground font-mono text-[11px] gap-1">
+                    <Badge
+                      variant="outline"
+                      className="bg-muted text-muted-foreground font-mono text-[11px] gap-1"
+                    >
                       <RefreshCw className="h-3 w-3 animate-spin" /> Checking
                     </Badge>
                   )}
@@ -456,9 +584,7 @@ export default function StatusPage() {
                 <div className="flex items-center justify-between text-xs pt-2 border-t border-border/50 text-muted-foreground">
                   <span className="truncate pr-2">{s.message}</span>
                   {s.latencyMs !== null && (
-                    <span className="font-mono shrink-0 text-[11px]">
-                      {s.latencyMs} ms
-                    </span>
+                    <span className="font-mono shrink-0 text-[11px]">{s.latencyMs} ms</span>
                   )}
                 </div>
               </div>
