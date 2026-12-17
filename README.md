@@ -104,6 +104,7 @@ Built with **Lovable** — changes in the editor sync to this repository, and pu
 * **Security:** Report vulnerabilities privately via [SECURITY.md](SECURITY.md).
 * **Support & Disclaimers:** Need help or want to report a bug? See [SUPPORT.md](SUPPORT.md).
 * **Code of Conduct:** Please review our [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+* **MIWeather Transition:** For transition guidelines and changes, visit our [Project MIWeather.md](Project MIWeather.md) file.
 
 ---
 
