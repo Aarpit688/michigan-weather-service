@@ -1,0 +1,41 @@
+version: 2
+updates:
+  # 1. Monitor Bun dependencies (primary package manager via bun.lock)
+  - package-ecosystem: "bun"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Detroit"
+    open-pull-requests-limit: 5
+    groups:
+      # Bundle non-breaking frontend & tooling updates into one PR
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+      # Keep TanStack Start / Router / Query packages aligned
+      tanstack:
+        patterns:
+          - "@tanstack/*"
+      # Keep Drizzle ORM & Drizzle Kit versions synced
+      drizzle:
+        patterns:
+          - "drizzle-*"
+    labels:
+      - "dependencies"
+      - "bun"
+
+  # 2. Monitor GitHub Actions (.github/workflows/build.yml & pr-gate.yml)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Detroit"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "github-actions"
