@@ -8,7 +8,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - run: bun install && bunx prettier . --write
+      - run: bun install --frozen-lockfile || npm ci
+      - run: bunx prettier . --write
       - uses: autofix-ci/action@v1
         with:
           commit-message: "style: apply Prettier formatting"
