@@ -92,6 +92,20 @@ type Entry = {
 };
 
 const ENTRIES: Entry[] = [
+    {
+    version: "5.3.0",
+    date: "Dec 17, 2026",
+    status: ["feature", "great-lakes", "enhancement"],
+    title: "Great Lakes Marine Overhaul: Live Fleet Radar & Shipwrecks",
+    description: "A complete redesign of /great-lakes featuring live freighter tracking, bathymetric water depth points, and famous Great Lakes shipwrecks.",
+    bullets: [
+      "Rebuilt the Great Lakes Marine Hub with multi-tab navigation across Marine Weather, Fleet Radar, Depth Points, and Shipwrecks.",
+      "Added Great Lakes Fleet Radar tracking iconic 1,000-footers, classic steam freighters, and USCG icebreakers with cargo, dimensions, speeds, and maritime lore.",
+      "Introduced an interactive Bathymetric Depth Explorer detailing water depths, lakebed geology, coordinates, and navigation hazards from Lake Superior's 1,333-ft abyss to the Mackinac Bridge narrows.",
+      "Added the Great Lakes Shipwrecks Archive highlighting legendary wrecks (SS Edmund Fitzgerald, SS Carl D. Bradley, Daniel J. Morrell, Rouse Simmons) with dive depth and casualty records.",
+      "Upgraded NOAA buoy and wave modeling displays for Lake Superior, Michigan, Huron, St. Clair, Erie, and the Straits of Mackinac.",
+    ],
+  },
   {
     version: "5.2.1",
     date: "Dec 16, 2026",
