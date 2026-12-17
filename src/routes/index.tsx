@@ -21,7 +21,7 @@ import {
 } from "@/lib/weather-api";
 import { useSharedAlerts, type SharedAlert } from "@/lib/alerts-store";
 import { getAlertType } from "@/lib/nws-alert-types";
-import { getEasType } from "@/lib/eas-alert-types";
+import { getEasType, MWA_NETWORK_TYPE } from "@/lib/eas-alert-types";
 import { MICHIGAN_COUNTIES } from "@/lib/michigan-counties";
 import { colorForEvent, isLightColor } from "@/lib/nws-colors";
 import { RadarPanel } from "@/components/RadarPanel";
@@ -111,6 +111,68 @@ function entryEventName(e: AlertEntry): string {
   return e.alert.properties.event;
 }
 
+function entryCounties(e: AlertEntry): Array<{ county: string; partial: boolean }> {
+  const raw = e.kind === "shared" ? e.alert.areas.join("; ") : e.alert.properties.areaDesc;
+  const text = raw.toLowerCase();
+  if (e.kind === "shared" && e.alert.areas.some((a) => a.toLowerCase() === "statewide")) {
+    return MICHIGAN_COUNTIES.map((c) => ({ county: c, partial: false }));
+  }
+  // Split by ';' or ',' so we can check each segment for partial keywords near a county name.
+  const segments = raw.split(/;|,/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const partialKeywords = /(portion|portions of|part of|northern|southern|eastern|western|northeast|northwest|southeast|southwest|north central|south central|central)/;
+  const found = new Map<string, boolean>(); // name -> partial
+  for (const c of MICHIGAN_COUNTIES) {
+    const cl = c.toLowerCase();
+    let matched = false;
+    let partial = false;
+    for (const seg of segments) {
+      if (seg.includes(cl)) {
+        matched = true;
+        if (partialKeywords.test(seg)) partial = true;
+      }
+    }
+    if (!matched && text.includes(cl)) {
+      matched = true;
+      // Fall back to checking surrounding text for partial keywords.
+      const idx = text.indexOf(cl);
+      const window = text.slice(Math.max(0, idx - 40), idx);
+      if (partialKeywords.test(window)) partial = true;
+    }
+    if (matched) {
+      const prev = found.get(c);
+      // Any full-coverage instance wins over partial.
+      found.set(c, prev === false ? false : partial);
+    }
+  }
+  return Array.from(found.entries()).map(([county, partial]) => ({ county, partial }));
+}
+
+function buildCountyAlerts(entries: AlertEntry[]) {
+  const out: Array<{ county: string; event: string; rank: number; partial: boolean }> = [];
+  for (const e of entries) {
+    const ev = entryEventName(e);
+    const rank = entrySevRank(e);
+    for (const c of entryCounties(e)) out.push({ county: c.county, event: ev, rank, partial: c.partial });
+  }
+  return out;
+}
+
+function buildAlertPolygons(entries: AlertEntry[]) {
+  const out: Array<{ event: string; rank: number; geometry: any; areaDesc?: string }> = [];
+  for (const e of entries) {
+    if (e.kind !== "nws") continue;
+    const g = (e.alert as any).geometry;
+    if (!g || (g.type !== "Polygon" && g.type !== "MultiPolygon")) continue;
+    out.push({
+      event: entryEventName(e),
+      rank: entrySevRank(e),
+      geometry: g,
+      areaDesc: e.alert.properties.areaDesc,
+    });
+  }
+  return out;
+}
+
 function useClock() {
   const [t, setT] = useState<string>("");
   useEffect(() => {
@@ -154,9 +216,6 @@ const LS_CITY = "mwa.home.city";
 
 function HomePage() {
   const user = useAuthUser();
-  const { isAdmin } = useIsAdmin();
-
-  // Keyboard shortcuts
   useEffect(() => {
     const map: Record<string, string> = { r: "/satellite", a: "/alerts-map", f: "/forecasts", s: "/settings", "/": "/changelog" };
     const onKey = (e: KeyboardEvent) => {
@@ -168,7 +227,9 @@ function HomePage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const { isAdmin } = useIsAdmin();
 
+  // Hydrate from localStorage on mount; profile load (below) overrides.
   const [city, setCity] = useState<MichiganCity>(MICHIGAN_CITIES[0]);
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -181,6 +242,7 @@ function HomePage() {
     } catch {}
   }, []);
 
+  // Load signed-in user's home location + notification prefs
   const [prefs, setPrefs] = useState<NotifyPrefs | null>(null);
   useEffect(() => {
     if (!user) { setPrefs(null); return; }
@@ -215,6 +277,7 @@ function HomePage() {
     return () => { cancelled = true; };
   }, [user]);
 
+  // Persist on city change
   useEffect(() => {
     if (typeof window === "undefined") return;
     try { localStorage.setItem(LS_CITY, JSON.stringify(city)); } catch {}
@@ -273,93 +336,122 @@ function HomePage() {
   const today = weather.data?.forecast.properties.periods[0];
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-slate-100 selection:bg-sky-500/30 selection:text-sky-200 relative overflow-x-hidden">
-      {/* Ambient Radial Mesh Gradients */}
+    <div className="min-h-screen weather-home bg-[#070B14] text-slate-100 selection:bg-sky-500/30 selection:text-sky-200 relative overflow-x-hidden">
+      {/* Ambient Atmospheric Glow */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div className="absolute -top-40 -left-40 h-[500px] w-[500px] rounded-full bg-sky-600/15 blur-[120px]" />
         <div className="absolute top-1/3 -right-40 h-[600px] w-[600px] rounded-full bg-indigo-600/10 blur-[140px]" />
         <div className="absolute -bottom-40 left-1/3 h-[500px] w-[500px] rounded-full bg-cyan-500/10 blur-[130px]" />
       </div>
 
-      {/* Floating Glass Navbar */}
-      <header className="sticky top-0 z-50 px-3 sm:px-6 pt-3 pb-2">
-        <div className="max-w-[1440px] mx-auto rounded-2xl border border-white/10 bg-[#0D1322]/75 backdrop-blur-2xl shadow-2xl shadow-black/40 px-4 py-2.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6 min-w-0">
-            <Link to="/" className="flex items-center gap-2.5 shrink-0">
-              <MiWeatherLogo size="lg" />
+      {/* Header — Floating Glass Bar */}
+      <header className="weather-header sticky top-0 z-50 px-3 sm:px-6 pt-[calc(env(safe-area-inset-top,0px)+12px)] pb-2">
+        <div className="max-w-[1440px] mx-auto rounded-2xl border border-white/10 bg-[#0D1322]/75 backdrop-blur-2xl shadow-2xl shadow-black/40 px-4 py-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+          <Link to="/" className="flex min-w-0 items-center gap-3 min-h-11 py-1">
+            <MiWeatherLogo size="lg" />
+          </Link>
+          <nav className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <Link to="/tools" className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-slate-300 hover:text-sky-400 bg-white/5 hover:bg-white/10 border border-white/5 rounded-xl px-3 min-h-10 transition" aria-label="Tools">
+              <Radio className="h-4 w-4 text-sky-400" /> <span className="hidden md:inline">Tools</span>
             </Link>
-            {/* Primary Horizontal Pill Nav */}
-            <nav className="hidden xl:flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/5">
-              <Link to="/" className="px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30">Overview</Link>
-              <Link to="/alerts-map" className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/5 transition">Alerts Map</Link>
-              <Link to="/forecasts" className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/5 transition">Forecasts</Link>
-              <Link to="/satellite" className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/5 transition">Satellite</Link>
-              <Link to="/great-lakes" className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/5 transition">Great Lakes</Link>
-              <Link to="/tools" className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/5 transition">All Tools</Link>
-            </nav>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/5 text-[11px] font-mono text-slate-300">
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span suppressHydrationWarning>{clock || "--:--"} ET</span>
-            </div>
+            <Link to="/tools" className="sm:hidden inline-flex items-center justify-center text-slate-300 hover:text-sky-400 min-h-11 min-w-11" aria-label="Tools">
+              <Radio className="h-5 w-5" />
+            </Link>
+            <Link to="/forecasts" className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-slate-300 hover:text-sky-400 bg-white/5 hover:bg-white/10 border border-white/5 rounded-xl px-3 min-h-10 transition" aria-label="Forecasts">
+              <FileText className="h-4 w-4 text-sky-400" /> <span className="hidden md:inline">Forecasts</span>
+            </Link>
+            <Link to="/forecasts" className="sm:hidden inline-flex items-center justify-center text-slate-300 hover:text-sky-400 min-h-11 min-w-11" aria-label="Forecasts">
+              <FileText className="h-5 w-5" />
+            </Link>
             {isAdmin && (
-              <Link to="/command" className="inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 hover:bg-rose-500/25 px-3 py-1.5 text-xs font-medium transition">
-                <ShieldAlert className="h-4 w-4" /> <span className="hidden md:inline">Command</span>
-              </Link>
+              <>
+                <Link to="/command" className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 rounded-xl px-3 min-h-10 transition" aria-label="Command">
+                  <ShieldAlert className="h-4 w-4" /> <span className="hidden md:inline">Command</span>
+                </Link>
+                <Link to="/command" className="sm:hidden inline-flex items-center justify-center text-rose-400 hover:opacity-80 min-h-11 min-w-11" aria-label="Command">
+                  <ShieldAlert className="h-5 w-5" />
+                </Link>
+              </>
             )}
             <InstallAppButton />
             <NotifyToggle />
             <MobileMenu />
+
             {user ? (
-              <Link to="/settings" className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 px-3 py-1.5 text-xs font-medium transition">
-                <UserCircle2 className="h-4 w-4 text-sky-400" /> <span className="hidden md:inline">Account</span>
+              <Link to="/settings" className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-sky-300 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl min-h-10 min-w-10 px-3 justify-center transition" aria-label="Account">
+                <UserCircle2 className="h-4 w-4" /> <span className="hidden md:inline">Account</span>
               </Link>
             ) : (
-              <Link to="/auth" className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-3.5 py-1.5 text-xs transition shadow-lg shadow-sky-500/20">
+              <Link to="/auth" className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-slate-950 font-semibold bg-sky-400 hover:bg-sky-300 rounded-xl min-h-10 min-w-10 px-3.5 justify-center transition shadow-lg shadow-sky-500/20" aria-label="Sign in">
                 <LogIn className="h-4 w-4" /> <span className="hidden md:inline">Sign in</span>
               </Link>
             )}
-          </div>
+            <div className="hidden xl:flex items-center gap-2 text-xs text-slate-300 font-mono shrink-0 bg-white/5 border border-white/5 rounded-xl px-3 min-h-10">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span suppressHydrationWarning>{clock || "--:--"} ET</span>
+            </div>
+          </nav>
         </div>
       </header>
 
-      {/* Live Tickers */}
-      <div className="relative z-40 mt-1">
+      {/* Navigation Rail — Converted to Sleek Horizontal Glass Pill Strip (keeps every single link & shortcut) */}
+      <aside className="weather-rail relative z-40 max-w-[1440px] mx-auto px-3 sm:px-6 py-2" aria-label="Weather navigation">
+        <div className="rounded-2xl border border-white/10 bg-[#0D1322]/60 backdrop-blur-xl px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <span className="text-[11px] font-mono text-sky-400 font-semibold shrink-0 px-2 border-r border-white/10">MIWeather / LIVE</span>
+          <Link to="/" aria-current="page" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0"><Sun className="h-3.5 w-3.5" /> Overview</Link>
+          <Link to="/ai" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Sparkles className="h-3.5 w-3.5 text-sky-400" /> MIWeather Assistant</Link>
+          <Link to="/alerts-map" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><AlertTriangle className="h-3.5 w-3.5 text-amber-400" /> Active alerts</Link>
+          <Link to="/forecasts" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><FileText className="h-3.5 w-3.5" /> Forecasts</Link>
+          <Link to="/satellite" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Eye className="h-3.5 w-3.5" /> Satellite</Link>
+          <Link to="/great-lakes" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Droplets className="h-3.5 w-3.5 text-cyan-400" /> Great Lakes</Link>
+          <Link to="/snow" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Cloud className="h-3.5 w-3.5" /> Snow day</Link>
+          <Link to="/snow-report" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Mountain className="h-3.5 w-3.5" /> Ski hub</Link>
+          <Link to="/aviation" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Wind className="h-3.5 w-3.5" /> Aviation</Link>
+          <Link to="/tools" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Radio className="h-3.5 w-3.5" /> Weather tools</Link>
+          <Link to="/mobile" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Smartphone className="h-3.5 w-3.5" /> iOS + Android</Link>
+          <Link to="/settings" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Settings2 className="h-3.5 w-3.5" /> Settings</Link>
+          <Link to="/status" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Activity className="h-3.5 w-3.5 text-emerald-400" /> Status</Link>
+          <Link to="/docs" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><BookOpen className="h-3.5 w-3.5" /> Docs & Help</Link>
+          <Link to="/beta" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><FlaskConical className="h-3.5 w-3.5" /> Beta program</Link>
+          <div className="ml-auto pl-3 border-l border-white/10 text-[11px] text-slate-400 shrink-0 hidden 2xl:block">
+            Shortcuts: <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">R</kbd> satellite · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">A</kbd> alerts · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">F</kbd> forecasts · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">S</kbd> settings
+          </div>
+        </div>
+      </aside>
+
+      <div className="relative z-30">
         <TickerBar entries={weatherAlerts} city={city} />
         {easAlerts.length > 0 && <EasTickerBar entries={easAlerts} />}
         <IosInstallBanner />
       </div>
 
-      {/* Main Content Container */}
-      <main className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Local Hero Alerts */}
-        {cityAlerts.length > 0 && (
-          <section className="rounded-2xl border border-rose-500/40 bg-rose-950/30 backdrop-blur-xl p-3 space-y-2 shadow-xl shadow-rose-950/20">
+      {/* Hero alert banner for current city */}
+      {cityAlerts.length > 0 && (
+        <section className="relative z-20 max-w-[1440px] mx-auto px-3 sm:px-6 pt-4">
+          <div className="rounded-2xl border border-rose-500/40 bg-rose-950/30 backdrop-blur-xl p-3 space-y-2 shadow-xl shadow-rose-950/20">
             {cityAlerts.slice(0, 2).map((a, i) => (
               <AlertCard key={i} entry={a} />
             ))}
             {cityAlerts.length > 2 && (
-              <AllAlertsDialog entries={cityAlerts} label={`+${cityAlerts.length - 2} more alerts for ${city.name}`} />
+              <AllAlertsDialog entries={cityAlerts} label={`+${cityAlerts.length - 2} more for ${city.name}`} />
             )}
-          </section>
-        )}
+          </div>
+        </section>
+      )}
 
-        {/* Location Command Bar */}
-        <section className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em] text-sky-400 mb-1">
-              <Sparkles className="h-3.5 w-3.5" /> Live Atmospheric Telemetry
-            </div>
-            <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-white">
-              {city.name}<span className="text-sky-400/80 font-normal text-2xl sm:text-3xl ml-2">MI</span>
-            </h1>
-            <p className="text-xs font-mono text-slate-400 mt-1">
-              ZIP {city.zip} · {city.county} County · {MICHIGAN_CITIES.length.toLocaleString()} Michigan ZIPs Indexed
+      <main className="weather-layout relative z-10 max-w-[1440px] mx-auto px-3 sm:px-6 py-6 space-y-6">
+        {/* Top control row */}
+        <div className="weather-location grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
+          <div className="min-w-0">
+            <p className="text-xs font-mono uppercase tracking-[0.2em] text-sky-400">LOCAL CONDITIONS</p>
+            <h2 className="font-display text-4xl md:text-5xl font-bold leading-tight truncate text-white">
+              {city.name}<span className="text-sky-400/80 text-xl ml-2 font-normal">MI</span>
+            </h2>
+            <p className="text-xs text-slate-400 font-mono truncate mt-0.5">
+              ZIP {city.zip} · {city.county} County · {MICHIGAN_CITIES.length.toLocaleString()} MI ZIPs indexed
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <CitySearch city={city} onPick={setCity} />
             <Button
               variant="outline"
@@ -368,55 +460,44 @@ function HomePage() {
               disabled={weather.isFetching}
               className="h-10 rounded-xl border-white/10 bg-white/5 hover:bg-white/10 text-slate-200 px-4"
             >
-              <RefreshCw className={cn("h-4 w-4 mr-2 text-sky-400", weather.isFetching && "animate-spin")} />
-              <span className="text-xs font-medium">{weather.isFetching ? "Syncing..." : "Refresh Feed"}</span>
+              <RefreshCw className={cn("h-3.5 w-3.5 mr-1.5 text-sky-400", weather.isFetching && "animate-spin")} />
+              <span className="text-xs">{weather.isFetching ? "Updating" : "Refresh"}</span>
             </Button>
           </div>
-        </section>
+        </div>
 
-        {weather.isLoading && <LoadingPanel />}
+        {weather.isLoading && <div className="weather-summary"><LoadingPanel /></div>}
         {weather.isError && (
-          <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-6 text-sm text-rose-200">
+          <div className="weather-summary rounded-2xl border border-rose-500/40 bg-rose-500/10 p-5 text-sm text-rose-200">
             Unable to reach NWS data feed. Try refreshing in a moment.
           </div>
         )}
 
         {current && today && weather.data && (
           <>
-            {/* BENTO ROW 1: Hero Temperature + Air & Sky Metrics */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Main Weather Hero Card (7 cols) */}
-              <div className="lg:col-span-7 rounded-3xl border border-white/10 bg-gradient-to-br from-[#131C31]/90 via-[#0E1628]/90 to-[#0B101D]/90 backdrop-blur-xl p-6 sm:p-8 shadow-2xl relative overflow-hidden flex flex-col justify-between">
-                <div className="absolute -right-12 -top-12 h-56 w-56 rounded-full bg-sky-500/10 blur-3xl pointer-events-none" />
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                  <div className="flex items-center gap-5">
-                    <div className="p-2 rounded-2xl bg-white/5 border border-white/10 shadow-inner">
-                      <img
-                        src={current.icon.replace("size=medium", "size=large")}
-                        alt={current.shortForecast}
-                        className="h-20 w-20 sm:h-24 sm:w-24 rounded-xl"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-start gap-1">
-                        <span className="font-display text-7xl sm:text-8xl font-bold tracking-tighter leading-none text-white">
-                          {Math.round(current.temperature)}°
-                        </span>
-                        <span className="text-xl font-mono text-sky-400 mt-2">{current.temperatureUnit}</span>
-                      </div>
-                      <p className="text-lg font-semibold text-sky-200 mt-1">{current.shortForecast}</p>
-                    </div>
+            {/* Current + extras Bento grid */}
+            <div className="weather-summary grid lg:grid-cols-12 gap-5">
+              <div className="current-conditions lg:col-span-7 min-w-0 overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#131C31]/90 via-[#0E1628]/90 to-[#0B101D]/90 backdrop-blur-xl p-6 sm:p-8 shadow-2xl flex flex-col justify-between">
+                <div className="relative pb-6 grid grid-cols-[auto_minmax(0,1fr)] gap-5 items-center">
+                  <div className="p-2 rounded-2xl bg-white/5 border border-white/10">
+                    <img
+                      src={current.icon.replace("size=medium", "size=large")}
+                      alt={current.shortForecast}
+                      className="h-20 w-20 md:h-24 md:w-24 rounded-xl shrink-0"
+                    />
                   </div>
-                  <div className="sm:text-right max-w-xs">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono uppercase tracking-wider text-slate-300 mb-2">
-                      <Greeting />
-                    </span>
-                    <p className="text-xs text-slate-400 leading-relaxed line-clamp-3">{today.detailedForecast}</p>
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-display text-7xl md:text-8xl font-bold leading-none text-white tracking-tight">
+                        {Math.round(current.temperature)}°
+                      </span>
+                      <span className="text-lg text-sky-400 font-mono">{current.temperatureUnit}</span>
+                    </div>
+                    <p className="mt-1 text-base font-semibold text-sky-200 truncate">{current.shortForecast}</p>
+                    <p className="text-xs text-slate-400 line-clamp-2 mt-0.5">{today.detailedForecast}</p>
                   </div>
                 </div>
-
-                {/* Horizontal Metric Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-8 pt-6 border-t border-white/10">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 pt-6 border-t border-white/10 text-xs">
                   <FeelsLikeMetric
                     tempF={current.temperature}
                     humidity={current.relativeHumidity?.value ?? null}
@@ -429,71 +510,15 @@ function HomePage() {
                 </div>
               </div>
 
-              {/* Air & Sky Bento Card (5 cols) */}
-              <div className="lg:col-span-5 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-6 shadow-2xl flex flex-col justify-between">
+              <div className="lg:col-span-5 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-6 shadow-2xl">
                 <ExtraStatsPanel data={extra.data} loading={extra.isLoading} />
               </div>
             </div>
 
-            {/* BENTO ROW 2: Live Radar + 7-Day Outlook */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-              <div className="xl:col-span-8 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-4 sm:p-5 shadow-xl min-w-0">
-                <RadarPanel />
-              </div>
-
-              <div className="xl:col-span-4 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-5 shadow-xl flex flex-col">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-display text-lg font-semibold text-white">7-Day Outlook</h3>
-                  <Badge variant="outline" className="border-white/10 text-slate-400 font-mono text-[10px]">NWS Extended</Badge>
-                </div>
-                <div className="divide-y divide-white/5 flex-1">
-                  {weather.data.forecast.properties.periods.slice(0, 7).map((p) => (
-                    <div key={p.number} className="flex items-center gap-3 py-2.5">
-                      <div className="w-20 text-xs font-semibold text-slate-200 truncate">{p.name}</div>
-                      <img src={p.icon} alt="" className="h-8 w-8 rounded-lg shrink-0 bg-white/5 p-0.5" />
-                      <div className="flex-1 text-xs text-slate-400 truncate min-w-0">{p.shortForecast}</div>
-                      <div className={cn("font-display text-base font-bold shrink-0 px-2.5 py-0.5 rounded-lg", p.isDaytime ? "bg-amber-500/10 text-amber-300" : "bg-sky-500/10 text-sky-300")}>
-                        {Math.round(p.temperature)}°
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* BENTO ROW 3: Next 12 Hours + Meteogram */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-5 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-5 shadow-xl min-w-0">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-display text-lg font-semibold text-white">Next 12 Hours</h3>
-                  <Sunrise className="h-4 w-4 text-amber-400" />
-                </div>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  {weather.data.hourly.properties.periods.slice(0, 12).map((p) => (
-                    <div key={p.number} className="text-center rounded-2xl bg-white/5 border border-white/5 py-2.5 px-1 hover:bg-white/10 transition">
-                      <p className="text-[10px] font-mono text-slate-400">
-                        {new Date(p.startTime).toLocaleTimeString([], { hour: "numeric" })}
-                      </p>
-                      <img src={p.icon} alt="" className="h-8 w-8 mx-auto my-1" />
-                      <p className="font-display font-bold text-base text-white">{Math.round(p.temperature)}°</p>
-                      <p className={cn("text-[10px] font-mono mt-0.5", p.probabilityOfPrecipitation?.value ? "text-sky-400" : "text-transparent")}>
-                        {p.probabilityOfPrecipitation?.value ? `${p.probabilityOfPrecipitation.value}%` : "·"}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="lg:col-span-7 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-5 shadow-xl min-w-0">
-                <HourlyMeteogram periods={weather.data.hourly.properties.periods} hours={36} />
-              </div>
-            </div>
-
-            {/* BENTO ROW 4: Daily Briefing, Role Dashboard & Moon Phase */}
-            <section className="rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-6 shadow-xl space-y-6">
+            <section className="weather-personal min-w-0 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-6 shadow-xl space-y-5">
               <div className="flex items-center gap-3">
                 <span className="h-2.5 w-2.5 rounded-full bg-sky-400 shadow-[0_0_12px_rgba(56,189,248,0.8)]" />
-                <h2 className="font-display text-2xl font-bold text-white">Your Daily Outlook & Briefing</h2>
+                <h2 className="font-display text-2xl font-bold text-white">Your daily outlook</h2>
               </div>
               <RoleDashboard
                 currentTemp={current?.temperature ?? 60}
@@ -502,69 +527,107 @@ function HomePage() {
                 hourlyPeriods={weather.data.hourly.properties.periods}
                 cityName={city.name}
               />
-              <div className="grid lg:grid-cols-3 gap-5 items-start">
-                <div className="lg:col-span-2">
-                  <WeatherBriefing city={city.name} periods={weather.data.hourly.properties.periods} alertCount={nwsAlerts.isSuccess ? cityAlerts.length : null} />
-                </div>
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                  <MoonPhase />
-                </div>
-              </div>
+              <WeatherBriefing city={city.name} periods={weather.data.hourly.properties.periods} alertCount={nwsAlerts.isSuccess ? cityAlerts.length : null} />
+              <MoonPhase />
             </section>
 
-            {/* Power Outage & Road Conditions */}
-            <div className="rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-5 shadow-xl min-w-0">
+            {/* Live Michigan Power Outage & Road Conditions Overlay */}
+            <div className="min-w-0 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-5 shadow-xl">
               <PowerOutageRoadOverlay />
             </div>
 
-            {/* Explore Command Grid */}
-            <section className="space-y-4">
+            {/* Radar */}
+            <div className="weather-radar min-w-0 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-4 sm:p-5 shadow-xl">
+              <RadarPanel />
+            </div>
+
+            {/* Tool shortcuts — full pages live under /tools */}
+            <section className="weather-tools min-w-0 space-y-4">
               <div className="flex items-end justify-between gap-3 flex-wrap">
                 <div>
-                  <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-sky-400">Platform Modules</p>
-                  <h2 className="font-display text-2xl font-bold text-white">Explore MIWeather</h2>
+                  <p className="text-[10px] font-mono uppercase tracking-[0.25em] text-sky-400">Modules</p>
+                  <h2 className="font-display text-2xl font-bold text-white">Explore</h2>
                 </div>
-                <Link to="/tools" className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-wider text-sky-400 hover:text-sky-300">
-                  See all tools <ChevronRight className="h-4 w-4" />
+                <Link to="/tools" className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-[0.2em] text-sky-400 hover:underline">
+                  See all <ChevronRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                <ToolCard to="/ai" icon={Sparkles} label="MIWeather AI" blurb="Ask weather assistant." badge="AI" />
                 <ToolCard to="/great-lakes" icon={Droplets} label="Great Lakes" blurb="Marine conditions." />
-                <ToolCard to="/snow" icon={Cloud} label="Snow Day" blurb="School closure estimate." />
+                <ToolCard to="/snow" icon={Cloud} label="Snow day" blurb="School closure estimate." />
                 <ToolCard to="/snow-report" icon={Mountain} label="Ski Hub" blurb="Base depth & powder." badge="New" />
-                <ToolCard to="/alerts-map" icon={AlertTriangle} label="Alerts Map" blurb="Counties shaded live." badge="Live" />
-                <ToolCard to="/outlook" icon={Cloud} label="Severe Outlook" blurb="SPC Days 1–8." />
-                <ToolCard to="/lightning" icon={Activity} label="Lightning" blurb="Real-time strikes." badge="Live" />
-                <ToolCard to="/satellite" icon={Eye} label="Satellite" blurb="GOES-19 over MI." badge="Live" />
-                <ToolCard to="/storm-reports" icon={ListOrdered} label="Storm Reports" blurb="Today / yesterday." />
-                <ToolCard to="/mesoscale" icon={Cloud} label="Mesoscale" blurb="SPC short-fuse MDs." badge="New" />
-                <ToolCard to="/tropical" icon={Activity} label="Tropical" blurb="NHC active systems." badge="New" />
-                <ToolCard to="/climate" icon={Eye} label="Climate" blurb="Records & stats." badge="New" />
-                <ToolCard to="/webcams" icon={Eye} label="Webcams" blurb="Live cams across MI." badge="New" />
-                <ToolCard to="/forecasts" icon={FileText} label="Forecasts" blurb="Raw NWS products." />
-                <ToolCard to="/aviation" icon={Wind} label="Aviation" blurb="METARs & TAFs." />
+                <ToolCard to="/alerts-map"    icon={AlertTriangle}    label="Alerts Map"     blurb="Counties shaded live." badge="Live" />
+                <ToolCard to="/outlook"       icon={Cloud}            label="Severe Outlook" blurb="SPC Days 1–8." />
+                <ToolCard to="/lightning"     icon={Activity}         label="Lightning"      blurb="Real-time strikes." badge="Live" />
+                <ToolCard to="/satellite"     icon={Eye}              label="Satellite"      blurb="GOES-19 over MI." badge="Live" />
+                <ToolCard to="/storm-reports" icon={ListOrdered}      label="Storm Reports"  blurb="Today / yesterday." />
+                <ToolCard to="/mesoscale"     icon={Cloud}            label="Mesoscale"      blurb="SPC short-fuse MDs." badge="New" />
+                <ToolCard to="/tropical"      icon={Activity}         label="Tropical"       blurb="NHC active systems." badge="New" />
+                <ToolCard to="/climate"       icon={Eye}              label="Climate"        blurb="Records & rolling stats." badge="New" />
+                <ToolCard to="/webcams"       icon={Eye}              label="Webcams"        blurb="Live cams across MI." badge="New" />
+                <ToolCard to="/forecasts"     icon={FileText}         label="Forecasts"      blurb="Raw NWS products." />
+                <ToolCard to="/changelog"     icon={Megaphone}        label="Changelog"      blurb="What's new." />
+                <ToolCard to="/tools"         icon={Radio}            label="All tools"      blurb="Hub of everything." />
               </div>
-              <div className="grid sm:grid-cols-3 gap-3 pt-1">
-                <Button asChild variant="outline" className="rounded-2xl border-white/10 bg-white/5 hover:bg-white/10 h-11">
-                  <Link to="/mobile"><Smartphone className="h-4 w-4 mr-2 text-sky-400" /> iOS + Android · Coming soon</Link>
-                </Button>
-                <Button asChild variant="outline" className="rounded-2xl border-white/10 bg-white/5 hover:bg-white/10 h-11">
-                  <Link to="/docs"><BookOpen className="h-4 w-4 mr-2 text-sky-400" /> Docs & Help</Link>
-                </Button>
-                <Button asChild variant="outline" className="rounded-2xl border-white/10 bg-white/5 hover:bg-white/10 h-11">
-                  <Link to="/beta"><FlaskConical className="h-4 w-4 mr-2 text-sky-400" /> Join Beta Program</Link>
-                </Button>
-              </div>
+              <Button asChild variant="outline" className="w-full mt-2 rounded-2xl border-white/10 bg-white/5 hover:bg-white/10 h-11">
+                <Link to="/mobile"><Smartphone className="h-4 w-4 mr-2 text-sky-400" /> iOS + Android · Coming soon</Link>
+              </Button>
             </section>
 
-            {/* Alert History */}
-            <div className="rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-5 shadow-xl min-w-0">
+            {/* Hourly meteogram */}
+            <div className="weather-trend min-w-0 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-5 shadow-xl">
+              <HourlyMeteogram periods={weather.data.hourly.properties.periods} hours={36} />
+            </div>
+
+            {/* Hourly + Extended */}
+            <div className="weather-forecast grid md:grid-cols-[1fr_360px] gap-5 min-w-0">
+              <div className="rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-5 shadow-xl min-w-0">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="font-display tracking-wider text-xs uppercase font-semibold text-slate-300">
+                    Next 12 Hours
+                  </h3>
+                  <Sunrise className="h-4 w-4 text-amber-400" />
+                </div>
+                <div className="flex gap-2 overflow-x-auto pb-2">
+                  {weather.data.hourly.properties.periods.slice(0, 12).map((p) => (
+                    <div key={p.number} className="flex-none w-[74px] text-center rounded-2xl bg-white/5 border border-white/5 py-2.5 px-1.5 hover:bg-white/10 transition">
+                      <p className="text-[10px] font-mono text-slate-400">
+                        {new Date(p.startTime).toLocaleTimeString([], { hour: "numeric" })}
+                      </p>
+                      <img src={p.icon} alt="" className="h-8 w-8 mx-auto my-1" />
+                      <p className="font-display font-bold text-base text-white">{Math.round(p.temperature)}°</p>
+                      <p className={cn("text-[10px] font-mono", p.probabilityOfPrecipitation?.value ? "text-sky-400" : "text-transparent")}>
+                        {p.probabilityOfPrecipitation?.value ? `${p.probabilityOfPrecipitation.value}%` : "·"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-5 shadow-xl">
+                <h3 className="font-display tracking-wider text-xs uppercase font-semibold text-slate-300 mb-3">
+                  7-Day Outlook
+                </h3>
+                <div className="divide-y divide-white/5">
+                  {weather.data.forecast.properties.periods.slice(0, 7).map((p) => (
+                    <div key={p.number} className="flex items-center gap-3 py-2">
+                      <div className="w-16 text-xs font-medium text-slate-200 truncate">{p.name}</div>
+                      <img src={p.icon} alt="" className="h-7 w-7 rounded-md shrink-0 bg-white/5" />
+                      <div className="flex-1 text-xs text-slate-400 truncate min-w-0">{p.shortForecast}</div>
+                      <div className={cn("font-display text-sm font-bold shrink-0 px-2 py-0.5 rounded-lg", p.isDaytime ? "bg-amber-500/10 text-amber-300" : "bg-sky-500/10 text-sky-300")}>
+                        {Math.round(p.temperature)}°
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="weather-history min-w-0 rounded-3xl border border-white/10 bg-[#0E1526]/80 backdrop-blur-xl p-5 shadow-xl">
               <AlertHistoryPanel />
             </div>
 
-            {/* Source Metadata */}
-            <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] font-mono uppercase tracking-wider text-slate-500 pt-2">
+            <div className="weather-source flex flex-wrap items-center justify-center gap-3 text-[10px] font-mono uppercase tracking-wider text-slate-400 pt-2">
               <Eye className="h-3.5 w-3.5" />
               NOAA / NWS · Open-Meteo · Updated{" "}
               <span suppressHydrationWarning>
@@ -579,60 +642,34 @@ function HomePage() {
         )}
       </main>
 
-      {/* Modern Footer with Hyperping Status Badge */}
-      <footer className="relative z-10 border-t border-white/10 bg-[#090D18]/90 backdrop-blur-xl mt-12">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-8">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-              <span className="text-xs text-slate-400">
-                © MIWeather · Part of Michigan Weather Authority. Unofficial · NWS + Open-Meteo.
-              </span>
-              {/* Hyperping Live Status Badge Widget */}
-              <div className="inline-flex items-center justify-center min-h-[30px]">
-                <div id="hyperping-badge"></div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium">
-              <button
-                type="button"
-                className="text-sky-400 hover:text-sky-300 transition"
-                onClick={async () => {
-                  const url = window.location.href;
-                  try {
-                    if (navigator.share) await navigator.share({ title: "MIWeather", url });
-                    else { await navigator.clipboard.writeText(url); alert("Link copied"); }
-                  } catch {}
-                }}
-              >
-                Share
-              </button>
-              <button
-                type="button"
-                className="text-sky-400 hover:text-sky-300 transition"
-                onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-              >
-                Back to top
-              </button>
-              <Link to="/changelog" className="text-slate-400 hover:text-white transition">Changelog</Link>
-              <a
-                href="https://miweather.hyperping.app/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-slate-400 hover:text-white transition"
-              >
-                Status Page
-              </a>
-              <Link to="/status" className="text-slate-400 hover:text-white transition">Status</Link>
-              <Link to="/mobile" className="text-slate-400 hover:text-white transition">iOS + Android</Link>
-              <Link to="/privacy" className="text-slate-400 hover:text-white transition">Privacy</Link>
-              <Link to="/terms" className="text-slate-400 hover:text-white transition">Terms</Link>
-              <Link to="/delete-account" className="text-slate-400 hover:text-white transition">Delete account</Link>
-            </div>
+      <footer className="relative z-10 border-t border-white/10 bg-[#090D18]/90 backdrop-blur-xl mt-10">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4 flex-wrap">
+            <span className="flex items-center gap-2 flex-wrap">
+              © MIWeather · Part of Michigan Weather Authority. Unofficial · NWS + Open-Meteo.
+            </span>
+            {/* Hyperping Status Badge Widget */}
+            <div id="hyperping-badge"></div>
           </div>
-          <div className="mt-6 pt-4 border-t border-white/5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-500">
-            <span>Shortcuts: <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-300">R</kbd> satellite · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-300">A</kbd> alerts · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-300">F</kbd> forecasts · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-300">S</kbd> settings</span>
-            <span>MIWeather</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="button" className="text-sky-400 hover:underline" onClick={async () => { const url = window.location.href; try { if (navigator.share) await navigator.share({ title: "MIWeather", url }); else { await navigator.clipboard.writeText(url); alert("Link copied"); } } catch {} }}>Share</button>
+            <button type="button" className="text-sky-400 hover:underline" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>Back to top</button>
+            <Link to="/changelog" className="text-sky-400 hover:underline">
+              Changelog
+            </Link>
+            <a
+              href="https://miweather.hyperping.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sky-400 hover:underline"
+            >
+              Status Page
+            </a>
+            <Link to="/mobile" className="text-sky-400 hover:underline">iOS + Android</Link>
+            <Link to="/privacy" className="text-sky-400 hover:underline">Privacy</Link>
+            <Link to="/terms" className="text-sky-400 hover:underline">Terms</Link>
+            <Link to="/delete-account" className="text-sky-400 hover:underline">Delete account</Link>
+            <span className="font-mono text-slate-300">MIWeather</span>
           </div>
         </div>
       </footer>
@@ -673,7 +710,7 @@ function CitySearch({ city, onPick }: { city: MichiganCity; onPick: (c: Michigan
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="h-10 rounded-xl border-white/10 bg-white/5 hover:bg-white/10 gap-2 font-mono text-xs text-white px-4">
-          <MapPin className="h-4 w-4 text-sky-400" />
+          <MapPin className="h-3.5 w-3.5 text-sky-400" />
           <span className="truncate max-w-[180px]">{city.name}</span>
           <span className="text-slate-400 text-[10px]">{city.zip}</span>
         </Button>
@@ -688,9 +725,10 @@ function CitySearch({ city, onPick }: { city: MichiganCity; onPick: (c: Michigan
             onClick={useMyLocation}
             disabled={loading}
           >
-            <Crosshair className={"h-3.5 w-3.5 " + (loading ? "animate-pulse" : "")} />
+            <Crosshair className={"h-3.5 w-3.5 text-sky-400 " + (loading ? "animate-pulse" : "")} />
             {loading ? "Locating…" : "Use my location"}
           </Button>
+
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
             <Input
@@ -698,7 +736,7 @@ function CitySearch({ city, onPick }: { city: MichiganCity; onPick: (c: Michigan
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search city, ZIP, or county…"
-              className="pl-8 h-9 text-sm bg-white/5 border-white/10 rounded-xl focus-visible:ring-sky-500/40"
+              className="pl-8 h-9 text-sm bg-white/5 border-white/10 rounded-xl focus-visible:ring-0 shadow-none"
             />
           </div>
         </div>
@@ -713,8 +751,8 @@ function CitySearch({ city, onPick }: { city: MichiganCity; onPick: (c: Michigan
               )}
             >
               <span className="flex items-center gap-2 min-w-0">
-                <MapPin className="h-3.5 w-3.5 opacity-60 shrink-0" />
-                <span className="truncate font-medium">{c.name}</span>
+                <MapPin className="h-3 w-3 opacity-60 shrink-0" />
+                <span className="truncate">{c.name}</span>
                 <span className="text-[10px] text-slate-400 truncate">{c.county}</span>
               </span>
               <span className="text-[10px] text-slate-400 font-mono shrink-0 ml-2">{c.zip}</span>
@@ -751,7 +789,7 @@ function ExtraStatsPanel({ data, loading }: { data: ExtraStats | undefined; load
       : null;
 
   return (
-    <div className="space-y-4 h-full flex flex-col justify-between">
+    <div className="air-conditions min-w-0 space-y-4 h-full flex flex-col justify-between">
       <div className="flex items-center gap-2">
         <Activity className="h-4 w-4 text-sky-400" />
         <h3 className="font-display tracking-wider text-xs uppercase font-semibold text-slate-300">
@@ -760,7 +798,7 @@ function ExtraStatsPanel({ data, loading }: { data: ExtraStats | undefined; load
       </div>
       <div className="grid grid-cols-2 gap-3">
         <BigStat
-          label="Air Quality (AQI)"
+          label="Air Quality (US AQI)"
           value={data?.aqi != null ? Math.round(data.aqi) : "—"}
           chip={aqi.label}
           chipClass={aqi.color}
@@ -779,10 +817,10 @@ function ExtraStatsPanel({ data, loading }: { data: ExtraStats | undefined; load
       <div className="grid grid-cols-2 gap-3 text-xs pt-2">
         <Metric icon={Eye} label="Visibility" value={data?.visibilityMi != null ? `${data.visibilityMi} mi` : "—"} alert={visAlert} />
         <Metric icon={Gauge} label="Pressure" value={data?.pressureMb != null ? `${data.pressureMb} mb` : "—"} alert={pressAlert} />
-        <Metric icon={Cloud} label="Cloud Cover" value={data?.cloudCover != null ? `${Math.round(data.cloudCover)}%` : "—"} />
+        <Metric icon={Cloud} label="Cloud" value={data?.cloudCover != null ? `${Math.round(data.cloudCover)}%` : "—"} />
         <Metric icon={Sun} label="UV Max" value={data?.uvIndexMax != null ? data.uvIndexMax.toFixed(1) : "—"} alert={uvMaxAlert} />
       </div>
-      <div className="flex items-center justify-between text-xs font-mono text-slate-300 pt-4 border-t border-white/10">
+      <div className="flex items-center justify-between text-xs font-mono text-slate-300 pt-3 border-t border-white/10">
         <span className="inline-flex items-center gap-1.5"><Sunrise className="h-4 w-4 text-amber-400" /> {data?.sunrise ? new Date(data.sunrise).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</span>
         <span className="inline-flex items-center gap-1.5"><Sunset className="h-4 w-4 text-orange-400" /> {data?.sunset ? new Date(data.sunset).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—"}</span>
         {data?.pm25 != null && <span className="text-slate-400">PM2.5 {data.pm25.toFixed(1)}</span>}
@@ -806,7 +844,7 @@ function BigStat({ label, value, chip, chipClass, loading, alert }: { label: str
   );
 }
 
-/* ---------------- Notifications ---------------- */
+/* ---------------- Notifications (in-tab; works on mobile while open) ---------------- */
 
 const LS_NOTIFY = "mwa.notify.enabled";
 const LS_NOTIFY_SEEN = "mwa.notify.seen";
@@ -854,6 +892,7 @@ function NotifyToggle() {
       localStorage.setItem(LS_NOTIFY, "1");
       setEnabled(true);
 
+      // Register background push so alerts arrive when the app is closed.
       let pushOk = false;
       try {
         const { subscribeToPush, pushSupported } = await import("@/lib/push");
@@ -882,8 +921,8 @@ function NotifyToggle() {
       title={enabled ? "Disable alert notifications" : "Enable alert notifications"}
       aria-label={enabled ? "Disable alert notifications" : "Enable alert notifications"}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition disabled:opacity-50",
-        enabled ? "bg-sky-500/20 border-sky-400/30 text-sky-300" : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10",
+        "inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider transition-colors min-h-10 min-w-10 px-3 justify-center rounded-xl border disabled:opacity-50",
+        enabled ? "text-sky-300 bg-sky-500/20 border-sky-400/30" : "text-slate-300 bg-white/5 border-white/10 hover:bg-white/10",
       )}
     >
       {enabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
@@ -948,6 +987,7 @@ function useAlertNotifications(entries: AlertEntry[], city: MichiganCity, prefs:
 
     const seen: string[] = JSON.parse(localStorage.getItem(LS_NOTIFY_SEEN) || "[]");
     const seenSet = new Set(seen);
+
     const ids = entries.map((e) => e.kind === "shared" ? `s:${e.alert.id}` : `n:${e.alert.properties.id}`);
 
     if (!initialized.current) {
@@ -956,6 +996,7 @@ function useAlertNotifications(entries: AlertEntry[], city: MichiganCity, prefs:
       return;
     }
 
+    // Signed-out fallback: notify on everything in current city (back-compat).
     const p: NotifyPrefs = prefs ?? {
       notify_alerts: true,
       notify_forecast: false,
@@ -1008,7 +1049,7 @@ function useAlertNotifications(entries: AlertEntry[], city: MichiganCity, prefs:
   }, [entries, city, prefs]);
 }
 
-/* ---------------- Forecast notifications ---------------- */
+/* ---------------- Forecast notifications (daily + hourly) ---------------- */
 
 const LS_FORECAST_DAILY = "mwa.notify.forecast.daily";
 const LS_FORECAST_HOURLY = "mwa.notify.forecast.hourly";
@@ -1034,6 +1075,7 @@ function useForecastNotifications(city: MichiganCity, weather: WeatherBundle | u
 
     const tick = () => {
       const now = new Date();
+      // Daily digest at 7am local
       if (prefs.notify_forecast && now.getHours() === 7) {
         const key = `${city.zip}:${now.toISOString().slice(0, 10)}`;
         if (localStorage.getItem(LS_FORECAST_DAILY) !== key) {
@@ -1048,6 +1090,7 @@ function useForecastNotifications(city: MichiganCity, weather: WeatherBundle | u
           }
         }
       }
+      // Hourly ping at minute 0
       if (prefs.notify_hourly_forecast && now.getMinutes() < 5) {
         const key = `${city.zip}:${now.toISOString().slice(0, 13)}`;
         if (localStorage.getItem(LS_FORECAST_HOURLY) !== key) {
@@ -1071,7 +1114,7 @@ function useForecastNotifications(city: MichiganCity, weather: WeatherBundle | u
   }, [city, weather, prefs]);
 }
 
-/* ---------------- Tickers ---------------- */
+/* ---------------- EAS / Emergency ticker (separate from weather) ---------------- */
 
 function EasTickerBar({ entries }: { entries: AlertEntry[] }) {
   const items = entries.map((e) => {
@@ -1088,15 +1131,16 @@ function EasTickerBar({ entries }: { entries: AlertEntry[] }) {
 
   const hasNetwork = items.some((i) => i.isNetwork);
   const tierBg = hasNetwork && items.every((i) => i.isNetwork)
-    ? "bg-sky-600 text-white"
-    : "bg-amber-500 text-black";
+    ? "bg-sky-600 text-white border-sky-500"
+    : "bg-amber-500 text-black border-amber-400";
   const label = items.every((i) => i.isNetwork) ? "MIWEATHER NETWORK" : "EAS / EMERGENCY";
+
   const doubled = [...items, ...items, ...items];
 
   return (
     <div className="border-y border-white/10 bg-[#0D1322]/90 overflow-hidden">
       <div className="flex items-stretch max-w-[100vw]">
-        <div className={cn("flex-none px-4 grid place-items-center text-[11px] font-mono font-bold uppercase tracking-wider", tierBg)}>
+        <div className={cn("flex-none px-4 grid place-items-center text-[11px] font-mono font-bold uppercase tracking-wider gap-1.5 border-r", tierBg)}>
           <span className="flex items-center gap-1.5">
             <Megaphone className="h-3.5 w-3.5 animate-pulse" /> {label} · {entries.length}
           </span>
@@ -1119,6 +1163,8 @@ function EasTickerBar({ entries }: { entries: AlertEntry[] }) {
   );
 }
 
+/* ---------------- Ticker (shows ALL alerts now) ---------------- */
+
 function TickerBar({ entries, city }: { entries: AlertEntry[]; city?: MichiganCity }) {
   const items = entries.map((e) => {
     if (e.kind === "shared") {
@@ -1138,11 +1184,11 @@ function TickerBar({ entries, city }: { entries: AlertEntry[]; city?: MichiganCi
   const topRank = items.reduce((m, i) => Math.max(m, i.rank), 0);
   const tierLabel = topRank >= 4 ? "EXTREME" : topRank === 3 ? "SEVERE" : topRank === 2 ? "MODERATE" : topRank === 1 ? "MINOR" : "ALL CLEAR";
   const tierBg =
-    topRank >= 4 ? "bg-rose-600 text-white" :
-    topRank === 3 ? "bg-red-600 text-white" :
-    topRank === 2 ? "bg-amber-400 text-black" :
-    topRank === 1 ? "bg-yellow-300 text-black" :
-    "bg-emerald-500 text-slate-950";
+    topRank >= 4 ? "bg-rose-600 text-white border-rose-500" :
+    topRank === 3 ? "bg-red-600 text-white border-red-500" :
+    topRank === 2 ? "bg-amber-400 text-black border-amber-300" :
+    topRank === 1 ? "bg-yellow-300 text-black border-yellow-200" :
+    "bg-emerald-500 text-slate-950 border-emerald-400";
 
   const display = items.length ? items : [{ title: "ALL CLEAR", meta: "No active alerts across Michigan", rank: 0 }];
   const doubled = [...display, ...display, ...display];
@@ -1150,12 +1196,12 @@ function TickerBar({ entries, city }: { entries: AlertEntry[]; city?: MichiganCi
   return (
     <div className="border-y border-white/10 bg-[#0B101D]/90 overflow-hidden">
       <div className="flex items-stretch max-w-[100vw]">
-        <div className={cn("flex-none px-4 grid place-items-center text-[11px] font-mono font-bold uppercase tracking-wider", tierBg)}>
+        <div className={cn("flex-none px-4 grid place-items-center text-[11px] font-mono font-bold uppercase tracking-wider gap-1.5 border-r", tierBg)}>
           <span className="flex items-center gap-1.5">
-            <AlertTriangle className="h-3.5 w-3.5" /> {tierLabel} · {items.length}
+            <AlertTriangle className="h-3.5 w-3.5 animate-pulse" /> {tierLabel} · {items.length}
           </span>
         </div>
-        <div className="overflow-hidden flex-1 min-w-0 group">
+        <div className={cn("overflow-hidden flex-1 min-w-0 group", topRank >= 3 ? "bg-rose-500/5" : topRank === 2 ? "bg-amber-500/5" : topRank === 1 ? "bg-yellow-500/5" : "bg-emerald-500/5")}>
           <div className="ticker-fast whitespace-nowrap flex gap-8 py-2 group-hover:[animation-play-state:paused]">
             {doubled.map((t, i) => {
               const c =
@@ -1179,7 +1225,7 @@ function TickerBar({ entries, city }: { entries: AlertEntry[]; city?: MichiganCi
   );
 }
 
-function AllAlertsDialog({ entries, label, tickerStyle, city }: { entries: AlertEntry[]; label: string; tickerStyle?: boolean; city?: MichiganCity }) {
+function AllAlertsDialog({ entries, label, tickerStyle, city }: { entries: AlertEntry[]; label: string; tickerStyle?: boolean; full?: boolean; city?: MichiganCity }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -1188,8 +1234,8 @@ function AllAlertsDialog({ entries, label, tickerStyle, city }: { entries: Alert
           className={cn(
             "inline-flex items-center gap-1.5 font-mono uppercase tracking-wider transition-colors",
             tickerStyle
-              ? "relative z-10 flex-none bg-white/5 text-slate-200 hover:bg-white/10 border-l border-white/10 px-4 text-[11px] font-bold justify-center"
-              : "text-sky-400 hover:text-sky-300 text-xs px-2",
+              ? "relative z-10 flex-none bg-white/5 text-slate-200 hover:bg-white/10 border-l border-white/10 px-4 text-[11px] font-bold min-h-11 min-w-11 justify-center"
+              : "text-sky-400 hover:text-sky-300 text-xs min-h-11 px-2",
           )}
         >
           <ListOrdered className="h-4 w-4" />
@@ -1243,7 +1289,11 @@ function GroupedAlerts({ entries, city }: { entries: AlertEntry[]; city?: Michig
     for (const e of entries) m[alertCategory(e)].push(e);
     if (city) {
       for (const k of Object.keys(m)) {
-        m[k].sort((a, b) => (entryMatchesArea(a, city) ? 0 : 1) - (entryMatchesArea(b, city) ? 0 : 1));
+        m[k].sort((a, b) => {
+          const al = entryMatchesArea(a, city) ? 0 : 1;
+          const bl = entryMatchesArea(b, city) ? 0 : 1;
+          return al - bl;
+        });
       }
     }
     return m;
@@ -1440,7 +1490,14 @@ function FeelsLikeMetric({ tempF, humidity, windSpeedStr }: { tempF: number; hum
       <div className="min-w-0">
         <p className="text-[10px] uppercase font-mono text-slate-400 tracking-wider flex items-center gap-1">
           {label}
-          {danger && <AlertTriangle className={cn("h-3 w-3", danger.tone)} aria-label={danger.title}><title>{danger.title}</title></AlertTriangle>}
+          {danger && (
+            <AlertTriangle
+              className={cn("h-3 w-3", danger.tone)}
+              aria-label={danger.title}
+            >
+              <title>{danger.title}</title>
+            </AlertTriangle>
+          )}
         </p>
         <p className={cn("text-sm font-semibold text-white", danger && danger.tone)}>{rounded}°F</p>
       </div>
@@ -1450,8 +1507,8 @@ function FeelsLikeMetric({ tempF, humidity, windSpeedStr }: { tempF: number; hum
 
 function LoadingPanel() {
   return (
-    <div className="rounded-3xl border border-white/10 bg-[#0E1526]/80 p-12 grid place-items-center min-h-[300px]">
-      <div className="flex flex-col items-center gap-4">
+    <div className="rounded-3xl border border-white/10 bg-[#0E1526]/80 p-12 grid place-items-center min-h-[280px]">
+      <div className="flex flex-col items-center gap-3">
         <div className="h-14 w-14 rounded-full border-2 border-sky-400/20 border-t-sky-400 animate-spin" />
         <p className="text-xs font-mono uppercase tracking-[0.25em] text-slate-400">Polling NWS feed…</p>
       </div>
@@ -1492,7 +1549,7 @@ function Greeting() {
     const update = () => {
       const d = new Date();
       const h = d.getHours();
-      const part = h < 5 ? "🌙 Night owl mode" : h < 12 ? "☀️ Good morning" : h < 17 ? "🌤️ Good afternoon" : h < 21 ? "🌇 Good evening" : "🌙 Good night";
+      const part = h < 5 ? "· 🌙 Night owl mode" : h < 12 ? "· ☀️ Good morning" : h < 17 ? "· 🌤️ Good afternoon" : h < 21 ? "· 🌇 Good evening" : "· 🌙 Good night";
       const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       setTxt(`${part} · ${time}`);
     };
