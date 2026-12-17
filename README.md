@@ -8,7 +8,6 @@
 <!-- Live Repo & Traffic Stats -->
 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/Michigan-Weather-Authority/michigan-weather-service/build.yml?logo=github&label=BUILD%20STATUS)
 ![GitHub commits since latest release (branch)](https://img.shields.io/github/commits-since/Michigan-Weather-Authority/michigan-weather-service/latest/main)
-![GitHub last commit](https://img.shields.io/github/commits-since/Michigan-Weather-Authority/michigan-weather-service/latest/main))
 ![GitHub License](https://img.shields.io/github/license/Michigan-Weather-Authority/michigan-weather-service)
 ![Dynamic JSON Badge](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmiweather.instatus.com%2Fsummary.json&query=%24.page.status&label=Status)
 ![GitHub top language](https://img.shields.io/github/languages/top/Michigan-Weather-Authority/michigan-weather-service)
