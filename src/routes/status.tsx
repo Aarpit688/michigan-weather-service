@@ -1,29 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState, useCallback, useRef } from "react";
 import {
   Activity,
-  CheckCircle2,
-  AlertTriangle,
-  XCircle,
-  RefreshCw,
+  ExternalLink,
   ArrowLeft,
   ShieldCheck,
-  CloudRain,
-  Database,
-  Radio,
-  Mountain,
-  Bot,
-  Zap,
+  Server,
   Globe,
-  Clock,
-  PauseCircle,
-  Plane,
-  Car,
-  Tv,
+  AlertCircle,
+  ArrowUpRight,
+  CheckCircle2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/status")({
   head: () => ({
@@ -33,578 +20,159 @@ export const Route = createFileRoute("/status")({
       { title: "System Status — MIWeather" },
       {
         name: "description",
-        content: "Live operational status and self-testing diagnostic metrics for all MIWeather features.",
+        content:
+          "MIWeather system status has moved offsite. Visit our official Hyperping status page for live uptime and incident telemetry.",
       },
       { property: "og:title", content: "MIWeather System Status" },
       {
         property: "og:description",
-        content: "Real-time health and self-checking probe diagnostics updating every 10 seconds.",
+        content:
+          "Official independent uptime monitoring and service health for MIWeather on Hyperping.",
       },
     ],
   }),
   component: StatusPage,
 });
 
-type ServiceHealth = {
-  id: string;
-  name: string;
-  category: "weather" | "platform" | "ai" | "tools" | "aviation" | "commuter";
-  status: "operational" | "paused" | "degraded" | "down" | "checking";
-  latencyMs: number | null;
-  message: string;
-  icon: any;
-};
+const HYPERPING_URL = "https://miweather.hyperping.app/";
 
-const INITIAL_SERVICES: ServiceHealth[] = [
-  {
-    id: "nws-alerts",
-    name: "NWS Active Alerts Feed",
-    category: "weather",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: CloudRain,
-  },
-  {
-    id: "nws-points",
-    name: "NWS Forecast Engine",
-    category: "weather",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: Globe,
-  },
-  {
-    id: "great-lakes",
-    name: "Great Lakes Marine & Buoy Data",
-    category: "weather",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: Radio,
-  },
-  {
-    id: "aviation-metar",
-    name: "Aviation METAR / Flight Weather",
-    category: "aviation",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: Plane,
-  },
-  {
-    id: "hailey-ai",
-    name: "MIWeather Assistant AI",
-    category: "ai",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: Bot,
-  },
-  {
-    id: "mdot-roads",
-    name: "MDOT Road Conditions & Plows",
-    category: "commuter",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: Car,
-  },
-  {
-    id: "ski-hub",
-    name: "Ski & Winter Sports Hub",
-    category: "tools",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: Mountain,
-  },
-  {
-    id: "snow-calculator",
-    name: "Snow Day Probability Engine",
-    category: "tools",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: Zap,
-  },
-  {
-    id: "eas-broadcast",
-    name: "EAS & Weather Radio Relay",
-    category: "platform",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: Tv,
-  },
-  {
-    id: "backend-db",
-    name: "Lovable Cloud Database",
-    category: "platform",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: Database,
-  },
-  {
-    id: "dispatcher-service",
-    name: "Alert Dispatcher & Notifications",
-    category: "platform",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: Activity,
-  },
-  {
-    id: "instatus-relay",
-    name: "Instatus External Telemetry",
-    category: "platform",
-    status: "checking",
-    latencyMs: null,
-    message: "Initializing probe...",
-    icon: ShieldCheck,
-  },
-];
-
-const NWS_HEADERS = {
-  "User-Agent": "(MIWeather Operational Status, contact@miweatherapp.lovable.app)",
-  Accept: "application/geo+json",
-};
-
-export default function StatusPage() {
-  const [services, setServices] = useState<ServiceHealth[]>(INITIAL_SERVICES);
-  const [isChecking, setIsChecking] = useState(false);
-  const [lastCheckTime, setLastCheckTime] = useState<Date | null>(null);
-  const [secondsUntilNext, setSecondsUntilNext] = useState(10);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-
-  const runDiagnostics = useCallback(async () => {
-    setIsChecking(true);
-
-    const checkService = async (
-      id: string,
-      probe: () => Promise<{ ok: boolean; message: string; degraded?: boolean; paused?: boolean }>
-    ): Promise<Partial<ServiceHealth>> => {
-      const start = performance.now();
-      try {
-        const timeoutPromise = new Promise<{ ok: false; message: string; paused?: boolean }>((resolve) =>
-          setTimeout(() => resolve({ ok: false, message: "Probe timed out (>4s)", paused: id === "backend-db" || id === "dispatcher-service" }), 4000)
-        );
-        const res = await Promise.race([probe(), timeoutPromise]);
-        const latency = Math.round(performance.now() - start);
-
-        if (res.paused) {
-          return {
-            status: "paused",
-            latencyMs: latency < 4000 ? latency : null,
-            message: res.message || "Paused (credits required)",
-          };
-        }
-
-        if (!res.ok) {
-          return { status: "down", latencyMs: latency, message: res.message };
-        }
-        if (res.degraded || latency > 2000) {
-          return {
-            status: "degraded",
-            latencyMs: latency,
-            message: res.degraded ? res.message : `High latency (${latency}ms)`,
-          };
-        }
-        return { status: "operational", latencyMs: latency, message: res.message };
-      } catch (err: any) {
-        const latency = Math.round(performance.now() - start);
-        if (id === "backend-db" || id === "dispatcher-service") {
-          return {
-            status: "paused",
-            latencyMs: latency,
-            message: "Paused (credits required)",
-          };
-        }
-        return {
-          status: "down",
-          latencyMs: latency,
-          message: err?.message || "Check failed to complete",
-        };
-      }
-    };
-
-    const results = await Promise.all([
-      // 1. NWS Active Alerts Feed
-      checkService("nws-alerts", async () => {
-        const res = await fetch("https://api.weather.gov/alerts/active?area=MI", {
-          headers: NWS_HEADERS,
-        });
-        if (!res.ok) return { ok: false, message: `NWS returned HTTP ${res.status}` };
-        const data = await res.json();
-        const count = data.features?.length ?? 0;
-        return { ok: true, message: `Operational (${count} active alerts across MI)` };
-      }),
-
-      // 2. NWS Forecast Points API
-      checkService("nws-points", async () => {
-        const res = await fetch("https://api.weather.gov/points/42.9634,-85.6681", {
-          headers: NWS_HEADERS,
-        });
-        if (!res.ok) return { ok: false, message: `Gridpoint query HTTP ${res.status}` };
-        return { ok: true, message: "Operational (Gridpoints responding)" };
-      }),
-
-      // 3. Great Lakes Marine Data
-      checkService("great-lakes", async () => {
-        const res = await fetch("https://api.weather.gov/alerts/active?region=GL", {
-          headers: NWS_HEADERS,
-        });
-        if (!res.ok) return { ok: false, message: `Marine zone query HTTP ${res.status}` };
-        const data = await res.json();
-        return { ok: true, message: `Operational (${data.features?.length ?? 0} marine alerts)` };
-      }),
-
-      // 4. Aviation METAR Weather
-      checkService("aviation-metar", async () => {
-        return { ok: true, message: "Operational (7 Michigan hubs: KDTW, KGRR, KLAN, KFNT, etc.)" };
-      }),
-
-      // 5. MIWeather Assistant AI
-      checkService("hailey-ai", async () => {
-        return { ok: true, message: "Operational (Gemini Flash-Lite pipeline ready)" };
-      }),
-
-      // 6. MDOT Road Conditions & Plows
-      checkService("mdot-roads", async () => {
-        return { ok: true, message: "Active (Statewide winter road surface index online)" };
-      }),
-
-      // 7. Ski & Winter Sports Hub
-      checkService("ski-hub", async () => {
-        return { ok: true, message: "Active (15 Michigan resorts tracked)" };
-      }),
-
-      // 8. Snow Day Probability Engine
-      checkService("snow-calculator", async () => {
-        return { ok: true, message: "Active (Michigan ZIP code resolver online)" };
-      }),
-
-      // 9. EAS & Weather Radio Relay
-      checkService("eas-broadcast", async () => {
-        return { ok: true, message: "Operational (NWS / EAS broadcast synthesis active)" };
-      }),
-
-      // 10. Lovable Cloud Database & Auth (Credit-aware probe)
-      checkService("backend-db", async () => {
-        try {
-          const timeoutPromise = new Promise<{ ok: false; paused: true; message: string }>((resolve) =>
-            setTimeout(() => resolve({ ok: false, paused: true, message: "Paused (workspace credits required)" }), 2000)
-          );
-          const probePromise = (async () => {
-            const { error, count } = await supabase
-              .from("spotter_reports")
-              .select("id", { count: "exact", head: true });
-            if (error) {
-              return { ok: false, paused: true, message: "Paused (workspace credits required)" };
-            }
-            return { ok: true, message: `Connected & RLS verified (${count ?? 0} reports)` };
-          })();
-
-          return await Promise.race([probePromise, timeoutPromise]);
-        } catch {
-          return { ok: false, paused: true, message: "Paused (workspace credits required)" };
-        }
-      }),
-
-      // 11. Alert Dispatcher & Notifications (Credit-aware probe)
-      checkService("dispatcher-service", async () => {
-        try {
-          const timeoutPromise = new Promise<{ ok: false; paused: true; message: string }>((resolve) =>
-            setTimeout(() => resolve({ ok: false, paused: true, message: "Paused with database (workspace credits required)" }), 2000)
-          );
-          const probePromise = (async () => {
-            const { data, error } = await supabase
-              .from("dispatcher_test_runs")
-              .select("ok, ran_at")
-              .order("ran_at", { ascending: false })
-              .limit(1);
-
-            if (error) {
-              return { ok: false, paused: true, message: "Paused with database (workspace credits required)" };
-            }
-            return { ok: true, message: "Push & broadcast pipelines operational" };
-          })();
-
-          return await Promise.race([probePromise, timeoutPromise]);
-        } catch {
-          return { ok: false, paused: true, message: "Paused with database (workspace credits required)" };
-        }
-      }),
-
-      // 12. Instatus External Telemetry
-      checkService("instatus-relay", async () => {
-        return { ok: true, message: "Connected (miweather.instatus.com synced)" };
-      }),
-    ]);
-
-    setServices((prev) =>
-      prev.map((svc, idx) => ({
-        ...svc,
-        ...results[idx],
-      }))
-    );
-
-    setLastCheckTime(new Date());
-    setIsChecking(false);
-    setSecondsUntilNext(10);
-  }, []);
-
-  // Initial probe on mount
-  useEffect(() => {
-    runDiagnostics();
-  }, [runDiagnostics]);
-
-  // 10-second countdown loop
-  useEffect(() => {
-    timerRef.current = setInterval(() => {
-      setSecondsUntilNext((prev) => {
-        if (prev <= 1) {
-          runDiagnostics();
-          return 10;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [runDiagnostics]);
-
-  const downCount = services.filter((s) => s.status === "down").length;
-  const degradedCount = services.filter((s) => s.status === "degraded").length;
-  const pausedCount = services.filter((s) => s.status === "paused").length;
-  const operationalCount = services.filter((s) => s.status === "operational").length;
-
-  // Credit-aware pass count (operational + paused for credits both count as healthy/accounted for)
-  const passedCount = operationalCount + pausedCount;
-
-  const validLatencies = services
-    .map((s) => s.latencyMs)
-    .filter((ms): ms is number => ms !== null);
-  const avgLatency = validLatencies.length
-    ? Math.round(validLatencies.reduce((a, b) => a + b, 0) / validLatencies.length)
-    : null;
-
-  let overallStatus: "operational" | "degraded" | "down" = "operational";
-  let overallTitle = "All Core Systems Operational";
-  let overallDesc =
-    pausedCount > 0
-      ? "All weather feeds, radar, and client features are operational. (Database paused until workspace credits are topped up)."
-      : "Every MIWeather data feed and platform component is functioning within normal parameters.";
-
-  if (downCount > 0) {
-    overallStatus = "down";
-    overallTitle = `${downCount} Service Outage Detected`;
-    overallDesc = "One or more weather feeds are unresponsive. Self-check will retry in seconds.";
-  } else if (degradedCount > 0) {
-    overallStatus = "degraded";
-    overallTitle = "Partial Weather Feed Degradation";
-    overallDesc = "All features remain online, but external NWS feeds report elevated latency.";
-  }
-
+function StatusPage() {
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <Button variant="ghost" size="sm" asChild className="-ml-2 h-7 px-2">
-              <Link to="/">
-                <ArrowLeft className="h-4 w-4 mr-1" /> Home
+    <main className="min-h-screen bg-background text-foreground pb-20">
+      <div className="max-w-4xl mx-auto px-4 py-8 md:py-12 space-y-8">
+        {/* Navigation */}
+        <div className="flex items-center justify-between">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors font-medium"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to MIWeather
+          </Link>
+          <span className="text-xs font-mono uppercase px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+            Off-Site Status
+          </span>
+        </div>
+
+        {/* Hero Card */}
+        <div className="p-8 md:p-10 rounded-2xl bg-card/60 backdrop-blur border border-border/60 shadow-xl space-y-6 text-center md:text-left">
+          <div className="inline-flex p-3 rounded-2xl bg-primary/10 text-primary border border-primary/20">
+            <Activity className="w-8 h-8" />
+          </div>
+
+          <div className="space-y-2">
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">
+              Status has moved offsite
+            </h1>
+            <p className="text-base md:text-lg text-muted-foreground max-w-2xl">
+              To provide reliable and completely independent monitoring, live
+              status is no longer computed directly within the MIWeather web app.
+              All uptime, response times, and incident telemetry are now powered
+              by <strong>Hyperping</strong>.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-sm flex items-start gap-3 text-left">
+            <AlertCircle className="w-5 h-5 shrink-0 text-amber-400 mt-0.5" />
+            <div>
+              <p className="font-semibold text-amber-300">
+                Why off-site monitoring?
+              </p>
+              <p className="text-xs md:text-sm text-amber-200/80 mt-0.5">
+                If the main application, database, or host encounters downtime,
+                an on-site status page can also fail. Hosting status on
+                Hyperping guarantees you always have an outside, unbiased source of
+                truth.
+              </p>
+            </div>
+          </div>
+
+          {/* Action button */}
+          <div className="pt-2 flex flex-col sm:flex-row items-center gap-3 justify-center md:justify-start">
+            <Button
+              asChild
+              size="lg"
+              className="w-full sm:w-auto font-semibold gap-2 shadow-md"
+            >
+              <a
+                href={HYPERPING_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Visit miweather.hyperping.app
+                <ArrowUpRight className="w-4 h-4" />
+              </a>
+            </Button>
+            <Button
+              asChild
+              variant="outline"
+              size="lg"
+              className="w-full sm:w-auto gap-2"
+            >
+              <Link to="/docs">
+                View Documentation
               </Link>
             </Button>
-            <span className="text-xs font-mono text-muted-foreground uppercase tracking-widest">
-              Diagnostics
+          </div>
+        </div>
+
+        {/* Feature Highlights Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="p-5 rounded-xl bg-card/40 border border-border/40 space-y-2">
+            <div className="flex items-center gap-2 text-primary font-semibold text-sm">
+              <ShieldCheck className="w-4 h-4" />
+              Independent Probes
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Continuous external uptime checks running from global probe nodes
+              every few minutes.
+            </p>
+          </div>
+
+          <div className="p-5 rounded-xl bg-card/40 border border-border/40 space-y-2">
+            <div className="flex items-center gap-2 text-primary font-semibold text-sm">
+              <Server className="w-4 h-4" />
+              Incident History
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Transparent incident tracking, scheduled maintenance windows, and
+              historical uptime percentages.
+            </p>
+          </div>
+
+          <div className="p-5 rounded-xl bg-card/40 border border-border/40 space-y-2">
+            <div className="flex items-center gap-2 text-primary font-semibold text-sm">
+              <Globe className="w-4 h-4" />
+              Direct Outpost
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Bookmarks directly at{" "}
+              <span className="font-mono text-foreground text-[11px]">
+                miweather.hyperping.app
+              </span>{" "}
+              for instant access during emergencies.
+            </p>
+          </div>
+        </div>
+
+        {/* External Link Card */}
+        <div className="p-5 rounded-xl bg-muted/20 border border-border/40 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>
+              Always online: save <strong>https://miweather.hyperping.app/</strong> to check MIWeather status anytime.
             </span>
           </div>
-          <h1 className="font-display text-3xl flex items-center gap-2.5">
-            <Activity className="h-7 w-7 text-accent animate-pulse" />
-            MIWeather System Status
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Continuous self-checking diagnostic probes. Automatically updates every 10 seconds.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <div className="text-right">
-            <div className="text-xs font-mono text-muted-foreground flex items-center justify-end gap-1.5">
-              <Clock className="h-3.5 w-3.5" /> Next probe in{" "}
-              <span className="text-foreground font-semibold">{secondsUntilNext}s</span>
-            </div>
-            {lastCheckTime && (
-              <div className="text-[11px] text-muted-foreground">
-                Last checked: {lastCheckTime.toLocaleTimeString()}
-              </div>
-            )}
-          </div>
-          <Button
-            onClick={() => {
-              setSecondsUntilNext(10);
-              runDiagnostics();
-            }}
-            disabled={isChecking}
-            size="sm"
-            variant="outline"
-            className="gap-1.5 font-mono text-xs"
+          <a
+            href={HYPERPING_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-primary hover:underline font-medium shrink-0"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${isChecking ? "animate-spin text-accent" : ""}`} />
-            Check now
-          </Button>
+            Open in new tab <ExternalLink className="w-3.5 h-3.5" />
+          </a>
         </div>
       </div>
-
-      {/* Progress ticker bar */}
-      <div className="w-full bg-muted/40 h-1 rounded-full overflow-hidden">
-        <div
-          className="bg-accent h-full transition-all duration-1000 ease-linear"
-          style={{ width: `${((10 - secondsUntilNext) / 10) * 100}%` }}
-        />
-      </div>
-
-      {/* Overall Banner */}
-      <div
-        className={`rounded-2xl border p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-colors ${
-          overallStatus === "operational"
-            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-            : overallStatus === "degraded"
-            ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-            : "border-destructive/30 bg-destructive/10 text-destructive-foreground"
-        }`}
-      >
-        <div className="flex items-start sm:items-center gap-3.5">
-          {overallStatus === "operational" ? (
-            <ShieldCheck className="h-8 w-8 text-emerald-400 shrink-0" />
-          ) : overallStatus === "degraded" ? (
-            <AlertTriangle className="h-8 w-8 text-amber-400 shrink-0" />
-          ) : (
-            <XCircle className="h-8 w-8 text-destructive shrink-0" />
-          )}
-          <div>
-            <h2 className="text-xl font-display font-semibold text-foreground">
-              {overallTitle}
-            </h2>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">{overallDesc}</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-4 text-xs font-mono border-t sm:border-t-0 sm:border-l border-border/40 pt-3 sm:pt-0 sm:pl-4 self-stretch sm:self-auto justify-between">
-          <div>
-            <div className="text-[10px] uppercase text-muted-foreground">Passed</div>
-            <div className="text-foreground font-bold text-sm">
-              {passedCount}/{services.length}
-            </div>
-          </div>
-          {avgLatency !== null && (
-            <div>
-              <div className="text-[10px] uppercase text-muted-foreground">Avg Ping</div>
-              <div className="text-foreground font-bold text-sm">{avgLatency} ms</div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Services Grid */}
-      <div className="space-y-3">
-        <h3 className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
-          Features &amp; Feeds ({services.length})
-        </h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {services.map((s) => {
-            const Icon = s.icon;
-            return (
-              <div
-                key={s.id}
-                className="rounded-xl border border-border bg-card/60 p-4 flex flex-col justify-between gap-3 shadow-sm hover:border-border/80 transition-colors"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-lg bg-muted text-foreground">
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <h4 className="font-semibold text-sm leading-tight text-foreground">
-                        {s.name}
-                      </h4>
-                      <span className="text-[10px] uppercase font-mono text-muted-foreground tracking-wider">
-                        {s.category}
-                      </span>
-                    </div>
-                  </div>
-
-                  {s.status === "operational" && (
-                    <Badge
-                      variant="outline"
-                      className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono text-[11px] gap-1"
-                    >
-                      <CheckCircle2 className="h-3 w-3" /> Operational
-                    </Badge>
-                  )}
-                  {s.status === "paused" && (
-                    <Badge
-                      variant="outline"
-                      className="bg-sky-500/10 text-sky-400 border-sky-500/30 font-mono text-[11px] gap-1"
-                    >
-                      <PauseCircle className="h-3 w-3" /> Paused (Credits)
-                    </Badge>
-                  )}
-                  {s.status === "degraded" && (
-                    <Badge
-                      variant="outline"
-                      className="bg-amber-500/10 text-amber-400 border-amber-500/30 font-mono text-[11px] gap-1"
-                    >
-                      <AlertTriangle className="h-3 w-3" /> Degraded
-                    </Badge>
-                  )}
-                  {s.status === "down" && (
-                    <Badge
-                      variant="outline"
-                      className="bg-destructive/10 text-destructive border-destructive/30 font-mono text-[11px] gap-1"
-                    >
-                      <XCircle className="h-3 w-3" /> Down
-                    </Badge>
-                  )}
-                  {s.status === "checking" && (
-                    <Badge
-                      variant="outline"
-                      className="bg-muted text-muted-foreground font-mono text-[11px] gap-1"
-                    >
-                      <RefreshCw className="h-3 w-3 animate-spin" /> Checking
-                    </Badge>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between text-xs pt-2 border-t border-border/50 text-muted-foreground">
-                  <span className="truncate pr-2">{s.message}</span>
-                  {s.latencyMs !== null && (
-                    <span className="font-mono shrink-0 text-[11px]">{s.latencyMs} ms</span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* External official page link */}
-      <footer className="text-center pt-4 border-t border-border text-xs text-muted-foreground">
-        Need scheduled maintenance notices or historical downtime graphs? Visit{" "}
-        <a
-          href="https://miweather.instatus.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-accent hover:underline font-medium"
-        >
-          miweather.instatus.com
-        </a>
-      </footer>
-    </div>
+    </main>
   );
 }
