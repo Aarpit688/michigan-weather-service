@@ -634,7 +634,7 @@ function HomePage() {
               Changelog
             </Link>
             <a
-              href="https://miweather.instatus.com"
+              href="https://miweather.hyperping.app/"
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent hover:underline"
