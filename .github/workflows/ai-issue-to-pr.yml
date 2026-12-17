@@ -1,0 +1,49 @@
+name: AI Issue to PR (Groq)
+
+on:
+  issues:
+    types: [labeled]
+
+jobs:
+  solve-issue:
+    if: github.event.label.name == 'ai-fix'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python and Aider
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install aider-chat
+
+      - name: Run Aider with Groq
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@github.com"
+          aider --model groq/llama-3.3-70b-versatile \
+                --yes-always \
+                --no-auto-commits \
+                --message "Solve GitHub Issue #${{ github.event.issue.number }}: ${{ github.event.issue.title }}. Description: ${{ github.event.issue.body }}"
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "fix: resolve #${{ github.event.issue.number }} via AI"
+          branch: "ai-fix/issue-${{ github.event.issue.number }}"
+          title: "AI Fix: ${{ github.event.issue.title }}"
+          body: |
+            Automated pull request generated using Groq + Aider.
+            Closes #${{ github.event.issue.number }}
+          labels: |
+            enhancement
