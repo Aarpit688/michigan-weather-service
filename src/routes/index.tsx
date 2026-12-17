@@ -117,10 +117,9 @@ function entryCounties(e: AlertEntry): Array<{ county: string; partial: boolean 
   if (e.kind === "shared" && e.alert.areas.some((a) => a.toLowerCase() === "statewide")) {
     return MICHIGAN_COUNTIES.map((c) => ({ county: c, partial: false }));
   }
-  // Split by ';' or ',' so we can check each segment for partial keywords near a county name.
   const segments = raw.split(/;|,/).map((s) => s.trim().toLowerCase()).filter(Boolean);
   const partialKeywords = /(portion|portions of|part of|northern|southern|eastern|western|northeast|northwest|southeast|southwest|north central|south central|central)/;
-  const found = new Map<string, boolean>(); // name -> partial
+  const found = new Map<string, boolean>();
   for (const c of MICHIGAN_COUNTIES) {
     const cl = c.toLowerCase();
     let matched = false;
@@ -133,14 +132,12 @@ function entryCounties(e: AlertEntry): Array<{ county: string; partial: boolean 
     }
     if (!matched && text.includes(cl)) {
       matched = true;
-      // Fall back to checking surrounding text for partial keywords.
       const idx = text.indexOf(cl);
       const window = text.slice(Math.max(0, idx - 40), idx);
       if (partialKeywords.test(window)) partial = true;
     }
     if (matched) {
       const prev = found.get(c);
-      // Any full-coverage instance wins over partial.
       found.set(c, prev === false ? false : partial);
     }
   }
@@ -229,7 +226,6 @@ function HomePage() {
   }, []);
   const { isAdmin } = useIsAdmin();
 
-  // Hydrate from localStorage on mount; profile load (below) overrides.
   const [city, setCity] = useState<MichiganCity>(MICHIGAN_CITIES[0]);
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -242,7 +238,6 @@ function HomePage() {
     } catch {}
   }, []);
 
-  // Load signed-in user's home location + notification prefs
   const [prefs, setPrefs] = useState<NotifyPrefs | null>(null);
   useEffect(() => {
     if (!user) { setPrefs(null); return; }
@@ -277,7 +272,6 @@ function HomePage() {
     return () => { cancelled = true; };
   }, [user]);
 
-  // Persist on city change
   useEffect(() => {
     if (typeof window === "undefined") return;
     try { localStorage.setItem(LS_CITY, JSON.stringify(city)); } catch {}
@@ -394,28 +388,67 @@ function HomePage() {
         </div>
       </header>
 
-      {/* Navigation Rail — Converted to Sleek Horizontal Glass Pill Strip (keeps every single link & shortcut) */}
-      <aside className="weather-rail relative z-40 max-w-[1440px] mx-auto px-3 sm:px-6 py-2" aria-label="Weather navigation">
-        <div className="rounded-2xl border border-white/10 bg-[#0D1322]/60 backdrop-blur-xl px-3 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
-          <span className="text-[11px] font-mono text-sky-400 font-semibold shrink-0 px-2 border-r border-white/10">MIWeather / LIVE</span>
-          <Link to="/" aria-current="page" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0"><Sun className="h-3.5 w-3.5" /> Overview</Link>
-          <Link to="/ai" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Sparkles className="h-3.5 w-3.5 text-sky-400" /> MIWeather Assistant</Link>
-          <Link to="/alerts-map" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><AlertTriangle className="h-3.5 w-3.5 text-amber-400" /> Active alerts</Link>
-          <Link to="/forecasts" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><FileText className="h-3.5 w-3.5" /> Forecasts</Link>
-          <Link to="/satellite" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Eye className="h-3.5 w-3.5" /> Satellite</Link>
-          <Link to="/great-lakes" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Droplets className="h-3.5 w-3.5 text-cyan-400" /> Great Lakes</Link>
-          <Link to="/snow" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Cloud className="h-3.5 w-3.5" /> Snow day</Link>
-          <Link to="/snow-report" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Mountain className="h-3.5 w-3.5" /> Ski hub</Link>
-          <Link to="/aviation" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Wind className="h-3.5 w-3.5" /> Aviation</Link>
-          <Link to="/tools" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Radio className="h-3.5 w-3.5" /> Weather tools</Link>
-          <Link to="/mobile" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Smartphone className="h-3.5 w-3.5" /> iOS + Android</Link>
-          <Link to="/settings" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Settings2 className="h-3.5 w-3.5" /> Settings</Link>
-          <Link to="/status" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><Activity className="h-3.5 w-3.5 text-emerald-400" /> Status</Link>
-          <Link to="/docs" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><BookOpen className="h-3.5 w-3.5" /> Docs & Help</Link>
-          <Link to="/beta" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"><FlaskConical className="h-3.5 w-3.5" /> Beta program</Link>
-          <div className="ml-auto pl-3 border-l border-white/10 text-[11px] text-slate-400 shrink-0 hidden 2xl:block">
-            Shortcuts: <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">R</kbd> satellite · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">A</kbd> alerts · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">F</kbd> forecasts · <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200">S</kbd> settings
-          </div>
+      {/* Vertical Glass Sidebar (Works directly with your existing .weather-rail CSS) */}
+      <aside
+        className="weather-rail flex flex-col gap-1.5 border-r border-white/10 bg-[#0D1322]/75 backdrop-blur-xl px-3 py-4 text-sm overflow-y-auto"
+        aria-label="Weather navigation"
+      >
+        <span className="text-xs font-mono uppercase tracking-[0.2em] text-sky-400 font-semibold px-2.5 pb-2 mb-1 border-b border-white/10">
+          MIWeather / LIVE
+        </span>
+
+        <Link to="/" aria-current="page" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-400/30 transition">
+          <Sun className="h-4 w-4 shrink-0" /> Overview
+        </Link>
+        <Link to="/ai" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <Sparkles className="h-4 w-4 shrink-0 text-sky-400" /> MIWeather Assistant
+        </Link>
+        <Link to="/alerts-map" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" /> Active alerts
+        </Link>
+        <Link to="/forecasts" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <FileText className="h-4 w-4 shrink-0" /> Forecasts
+        </Link>
+        <Link to="/satellite" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <Eye className="h-4 w-4 shrink-0" /> Satellite
+        </Link>
+        <Link to="/great-lakes" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <Droplets className="h-4 w-4 shrink-0 text-cyan-400" /> Great Lakes
+        </Link>
+        <Link to="/snow" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <Cloud className="h-4 w-4 shrink-0" /> Snow day
+        </Link>
+        <Link to="/snow-report" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <Mountain className="h-4 w-4 shrink-0" /> Ski hub
+        </Link>
+        <Link to="/aviation" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <Wind className="h-4 w-4 shrink-0" /> Aviation
+        </Link>
+        <Link to="/tools" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <Radio className="h-4 w-4 shrink-0" /> Weather tools
+        </Link>
+        <Link to="/mobile" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <Smartphone className="h-4 w-4 shrink-0" /> iOS + Android
+        </Link>
+        <Link to="/settings" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <Settings2 className="h-4 w-4 shrink-0" /> Settings
+        </Link>
+        <Link to="/status" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <Activity className="h-4 w-4 shrink-0 text-emerald-400" /> Status
+        </Link>
+        <Link to="/docs" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <BookOpen className="h-4 w-4 shrink-0" /> Docs &amp; Help
+        </Link>
+        <Link to="/beta" className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 transition">
+          <FlaskConical className="h-4 w-4 shrink-0" /> Beta program
+        </Link>
+
+        <div className="mt-auto border-t border-white/10 pt-4 px-2 text-[11px] text-slate-400 leading-relaxed">
+          Shortcuts:{" "}
+          <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[10px]">R</kbd> satellite ·{" "}
+          <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[10px]">A</kbd> alerts ·{" "}
+          <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[10px]">F</kbd> forecasts ·{" "}
+          <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[10px]">S</kbd> settings
         </div>
       </aside>
 
@@ -892,7 +925,6 @@ function NotifyToggle() {
       localStorage.setItem(LS_NOTIFY, "1");
       setEnabled(true);
 
-      // Register background push so alerts arrive when the app is closed.
       let pushOk = false;
       try {
         const { subscribeToPush, pushSupported } = await import("@/lib/push");
@@ -996,7 +1028,6 @@ function useAlertNotifications(entries: AlertEntry[], city: MichiganCity, prefs:
       return;
     }
 
-    // Signed-out fallback: notify on everything in current city (back-compat).
     const p: NotifyPrefs = prefs ?? {
       notify_alerts: true,
       notify_forecast: false,
@@ -1075,7 +1106,6 @@ function useForecastNotifications(city: MichiganCity, weather: WeatherBundle | u
 
     const tick = () => {
       const now = new Date();
-      // Daily digest at 7am local
       if (prefs.notify_forecast && now.getHours() === 7) {
         const key = `${city.zip}:${now.toISOString().slice(0, 10)}`;
         if (localStorage.getItem(LS_FORECAST_DAILY) !== key) {
@@ -1090,7 +1120,6 @@ function useForecastNotifications(city: MichiganCity, weather: WeatherBundle | u
           }
         }
       }
-      // Hourly ping at minute 0
       if (prefs.notify_hourly_forecast && now.getMinutes() < 5) {
         const key = `${city.zip}:${now.toISOString().slice(0, 13)}`;
         if (localStorage.getItem(LS_FORECAST_HOURLY) !== key) {
