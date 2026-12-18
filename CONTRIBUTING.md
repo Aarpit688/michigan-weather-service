@@ -2,7 +2,7 @@
 
 Thanks for your interest in contributing to MIWeather! Community pull requests, bug reports, and feature ideas are welcome.
 
-How to Contribute
+# How to Contribute
 
 ## Find or Open an Issue
 
