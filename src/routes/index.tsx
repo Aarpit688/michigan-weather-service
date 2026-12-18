@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { MICHIGAN_CITIES, type MichiganCity } from "@/lib/michigan-cities";
+import { getZipValidationError } from "@/lib/zip-validation";
 import { useGeolocation, nearestMichiganCity } from "@/lib/use-geolocation";
 
 import { getCityWeather, getMichiganAlerts, getExtraStats } from "@/lib/weather-api";
@@ -792,7 +793,16 @@ function CitySearch({ city, onPick }: { city: MichiganCity; onPick: (c: Michigan
             </button>
           ))}
           {results.length === 0 && (
-            <p className="text-xs text-slate-400 px-3 py-6 text-center">No matches.</p>
+            <p
+              className={
+                getZipValidationError(q)
+                  ? "text-xs text-red-600 dark:text-red-400 px-3 py-6 text-center"
+                  : "text-xs text-slate-400 px-3 py-6 text-center"
+              }
+              role={getZipValidationError(q) ? "alert" : undefined}
+            >
+              {getZipValidationError(q) ?? "No matches."}
+            </p>
           )}
         </div>
       </PopoverContent>
