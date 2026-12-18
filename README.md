@@ -1,3 +1,4 @@
+<img width="1920" height="1080" alt="Screenshot 2026-12-18 12 50 35 PM" src="https://github.com/user-attachments/assets/001b6fc4-ac3c-4be4-8d02-92a9c6e72e2e" />
 # MIWeather
 
 **Live weather intelligence, hyper-local alerts, and specialized storm tools for every community in Michigan.**  
