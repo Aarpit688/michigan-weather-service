@@ -102,7 +102,7 @@
 
 Built with **Lovable** — changes in the editor sync to this repository, and pushes to `main` deploy live.
 
-* **Contributing:** Pre-approval is required before submitting issues or pull requests. See [CONTRIBUTING.md](CONTRIBUTING.md).
+* **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md).
 * **Security:** Report vulnerabilities privately via [SECURITY.md](SECURITY.md).
 * **Support & Disclaimers:** Need help or want to report a bug? See [SUPPORT.md](SUPPORT.md).
 * **Code of Conduct:** Please review our [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
