@@ -1,21 +1,18 @@
-name: Contributor Gate
+name: Contributor Welcome
 
 on:
-  push:
-    branches: [ main ]
   pull_request:
-    types: [ opened, reopened ]
+    types: [ opened ]
 
 permissions:
   pull-requests: write
 
 jobs:
-  verify-contributor-policy:
+  welcome-contributor:
     runs-on: ubuntu-latest
     steps:
-      - name: Check if Pull Request
-        if: github.event_name == 'pull_request'
-        uses: actions/github-script@v9
+      - name: Post Welcome Comment on Pull Request
+        uses: actions/github-script@v7
         with:
           script: |
             const author = context.payload.pull_request.user.login;
@@ -27,18 +24,14 @@ jobs:
                 repo: context.repo.repo,
                 issue_number: context.issue.number,
                 body: [
-                  `👋 Thanks for opening a Pull Request on **MIWeather**, @${author}!`,
+                  `👋 Thanks for contributing to **MIWeather**, @${author}!`,
                   ``,
-                  `### ⚠️ Mandatory Pre-Approval & Review Policy`,
-                  `Per our [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md):`,
-                  `1. **Pre-Approval Required:** You must email **\`greenhenry441@gmail.com\`** and receive explicit approval *before* submitting edits or Pull Requests.`,
-                  `2. **Linked Issue Required:** Every edit must be tracked via an open GitHub Issue first.`,
-                  `3. **Owner Review:** All PRs require manual approval from the repository owner before merging to \`main\`.`,
+                  `### Quick PR Checklist`,
+                  `- **Linked Issue:** If this fixes an open issue, make sure you included \`Fixes #<issue-number>\` in your PR description.`,
+                  `- **Code Style:** Ensure TypeScript compiles cleanly and Prettier/ESLint checks pass.`,
+                  `- **Live Deployment:** Because merges to \`main\` automatically deploy to [miweatherapp.lovable.app](https://lovable.app), a maintainer will review your changes before merging.`,
                   ``,
-                  `*If you have already received email approval, please mention your linked Issue number below so the owner can review your changes.*`
+                  `See [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md) for setup details and guidelines.`
                 ].join('\n')
               });
             }
-
-      - name: Policy Active
-        run: echo "Contributor pre-approval gate active."
