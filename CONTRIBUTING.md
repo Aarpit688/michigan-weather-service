@@ -1,45 +1,41 @@
 # Contributing to MIWeather
 
-Thank you for your interest in contributing to **MIWeather** (`michigan-weather-service`)! Because this repository powers live weather intelligence and public safety alerts for Michigan communities, all contributions follow a strict pre-approval and review workflow.
+Thanks for your interest in contributing to MIWeather! Community pull requests, bug reports, and feature ideas are welcome.
 
----
+How to Contribute
 
-## Step 1: Request Pre-Approval Before Contributing
+## Find or Open an Issue
 
-You **must** request and receive approval before making edits, opening pull requests, or submitting code changes.
+- Browse the Issues tab—especially items labeled good first issue or help wanted.
+- For small bug fixes, tests, UI tweaks, or documentation updates, feel free to open a pull request directly without waiting for approval.
+- For major architectural changes or new backend integrations, please open an issue first so we can coordinate on approach.
 
-1. Send an email to **`greenhenry441@gmail.com`** with the subject line:  
-   `MIWeather Contribution Request – [Your GitHub Username]`
-2. Include in your email:
-   * Your GitHub username and profile link.
-   * A brief summary of what you want to build, fix, or improve.
-   * Which area of the app your changes affect (e.g., Role-Driven Dashboards, Great Lakes Marine Hub, Snow Day Calculator, Alert Map, or UI/Themes).
-3. Wait for a direct reply confirming you are approved to contribute before starting work.
+## Local Setup
 
----
+This project uses Bun (or standard Node/npm) with Vite, TanStack Start, and TypeScript. bash # Fork and clone the repository git clone [https://github.com<your-username>/michigan-weather-service.git](https://github.com<your-username>/michigan-weather-service.git) cd michigan-weather-service
 
-## Step 2: Review & Pull Request Process
+# Install dependencies
 
-Every single time you make an edit—even after you have been approved as a contributor—your changes **must** go through a formal review process:
+bun install # or: npm install
 
-1. **Open an Issue First:** Before writing code, open a GitHub Issue outlining the specific change or bug fix so it can be tracked and scoped.
-2. **Fork & Branch:** Fork the repository and create a new feature or fix branch off `main` (e.g., `fix/snow-day-zip-lookup` or `feat/marine-buoy-card`). Do not push directly to `main`.
-3. **Submit a Pull Request (PR):** Once your edits are ready, open a Pull Request targeting `main` and link your corresponding Issue (e.g., `Closes #12`).
-4. **Mandatory Owner Approval:** Every PR must be reviewed and explicitly approved by the repository owner before it can be merged and deployed to `miweatherapp.lovable.app`. Unapproved PRs will not be merged.
+# Start the local development server
 
----
+bun run dev # or: npm run dev Use code with caution.
 
-## Development & Code Standards
+## Code Style & Checks
 
-When preparing your PR, please follow the project's existing stack and conventions:
+Before opening a pull request, make sure your changes pass linting and formatting:
+- TypeScript: Keep strict types intact (tsconfig.json).
+- Formatting: Run Prettier and ESLint using the repository's existing configs (.prettierrc, eslint.config.js).
+- Scope: Keep pull requests focused on a single fix or feature so they are easy to review.
 
-* **Framework & Language:** TanStack Start v1 (React 19, TypeScript, Vite 7) and Tailwind CSS v4.
-* **Formatting & Linting:** Run Prettier and ESLint (`npm run lint` / `bun run lint`) to match `.prettierrc` and `eslint.config.js` before submitting.
-* **Security & Secrets:** Never commit `.env` files, API keys (Google Gemini, Supabase, etc.), or bypass Row Level Security (RLS) or role-gating (`/command`, `/management`).
-* **Lovable Sync:** Remember that `main` automatically deploys to Lovable production—keep PRs focused, clean, and thoroughly tested locally before requesting review.
+## Submitting a Pull Request
 
----
+## Create a new branch from main (e.g., fix/zip-validation or feat/shortcut-modal).
 
-## Code of Conduct
+## Commit your changes with a clear, descriptive message. ## Open a pull request against main and reference any related issue (e.g., Fixes #12). ## Note that merges to main automatically sync and deploy to production (miweatherapp.lovable.app), so all PR checks must pass before merging.
 
-All contributors must adhere to our [Code of Conduct](CODE_OF_CONDUCT.md) across email communications, GitHub Issues, and Pull Requests.
+Reporting Bugs or Security Issues
+
+- Bugs & Feature Requests: Open a standard GitHub Issue with steps to reproduce.
+- Security Vulnerabilities: Please follow the private reporting instructions in **SECURITY**.md rather than opening a public issue.
