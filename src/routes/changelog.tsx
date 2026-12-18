@@ -93,6 +93,18 @@ type Entry = {
 
 const ENTRIES: Entry[] = [
   {
+    version: "5.3.2",
+    date: "Dec 18, 2026",
+    status: ["bug-fix", "enhancement"],
+    title: "Michigan ZIP Code Validation & Inline Feedback",
+    description: "Added reusable 5-digit Michigan ZIP validation and clear inline feedback for invalid or out-of-state ZIP entries.",
+    bullets: [
+      "Added isValidMichiganZip() and getZipValidationError() helpers covering the Michigan ZIP range (48001–49971).",
+      "Updated the city/ZIP search to show a clear inline message when an incomplete or out-of-state numeric ZIP is entered.",
+      "Added unit tests for valid boundaries, out-of-state ZIPs, and malformed inputs.",
+    ],
+  },
+  {
     version: "5.3.1",
     date: "Dec 17, 2026",
     status: ["reliability", "integration", "maintenance"],
